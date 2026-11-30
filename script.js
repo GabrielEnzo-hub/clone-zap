@@ -79,14 +79,47 @@ function carregarDados() {
   const toggleAuto = document.getElementById('toggle-auto-reply');
   if (toggleAuto) toggleAuto.checked = !!myProfile.autoReply;
 
-  if (!statusList || statusList.length === 0) statusList = obterStatusPadrao();
+  if (!statusList || statusList.length === 0 || !Array.isArray(statusList[0].items)) {
+    statusList = obterStatusPadrao();
+    salvarDados();
+  }
   mudarTema(myProfile.theme || 'dark');
 }
 
 function obterStatusPadrao() {
   return [
-    { user: "Maria Silva", avatar: "M", color: "#00a884", time: "Hoje às 14:20", bg: "linear-gradient(135deg, #00a884, #005c4b)", text: "Transformando nosso projeto em um PWA completo! 🚀✨" },
-    { user: "João Pedro", avatar: "J", color: "#53bdeb", time: "Hoje às 11:05", bg: "linear-gradient(135deg, #5157AE, #1d2247)", text: "Alguém aí para testar as chamadas de voz e reações? 🔥🎧" }
+    {
+      ownerId: "chat_maria",
+      user: "Maria Silva",
+      avatar: "M",
+      color: "#00a884",
+      seen: false,
+      items: [
+        { id: 101, time: "Hoje às 13:45", bg: "linear-gradient(135deg, #00a884, #005c4b)", text: "Dia produtivo por aqui! Focada nos novos projetos 🚀✨", isImage: false },
+        { id: 102, time: "Hoje às 14:20", bg: "linear-gradient(135deg, #0f3d3e, #111b21)", text: "Transformando nosso CloneZap em um app completo! 📱💻", isImage: false }
+      ]
+    },
+    {
+      ownerId: "chat_joao",
+      user: "João Pedro",
+      avatar: "J",
+      color: "#53bdeb",
+      seen: false,
+      items: [
+        { id: 201, time: "Hoje às 10:30", bg: "linear-gradient(135deg, #5157AE, #1d2247)", text: "Bom dia! Café tomado e código rodando ☕💻", isImage: false },
+        { id: 202, time: "Hoje às 11:05", bg: "linear-gradient(135deg, #D3396D, #3b1022)", text: "Alguém aí para testar as chamadas de voz e reações? 🔥🎧", isImage: false }
+      ]
+    },
+    {
+      ownerId: "chat_grupo",
+      user: "Devs Brasil 💻🇧🇷",
+      avatar: "D",
+      color: "#7f66ff",
+      seen: false,
+      items: [
+        { id: 301, time: "Hoje às 09:15", bg: "linear-gradient(135deg, #7f66ff, #282a36)", text: "Novo update liberado para a comunidade! Bora codar 🚀🇧🇷", isImage: false }
+      ]
+    }
   ];
 }
 
@@ -259,15 +292,16 @@ function gerarHTMLItemChat(chatId, chat, isListaArquivada) {
     <div class="chat-item-badges">
       ${isPinned ? `<span class="pin-badge" title="Fixada">📌</span>` : ''}
       ${unreadCount > 0 ? `<span class="unread-badge">${unreadCount}</span>` : ''}
-      <button class="sidebar-item-btn" onclick="event.stopPropagation(); toggleMenu(event, 'sidebar-menu-${chatId}')">▼</button>
+      <button class="sidebar-item-btn" onclick="event.stopPropagation(); alternarArquivamento('${chatId}')" title="${isListaArquivada ? 'Desarquivar conversa' : 'Arquivar conversa'}">${isListaArquivada ? '📤' : '📦'}</button>
+      <button class="sidebar-item-btn" onclick="event.stopPropagation(); toggleMenu(event, 'sidebar-menu-${chatId}')" title="Mais opções">▼</button>
     </div>
   `;
 
   const menuHTML = `
-    <div id="sidebar-menu-${chatId}" class="msg-dropdown" style="right: 15px; top: 45px;">
+    <div id="sidebar-menu-${chatId}" class="msg-dropdown" style="right: 15px; top: 48px;">
+      <div class="msg-dropdown-item" onclick="event.stopPropagation(); alternarArquivamento('${chatId}')">${isListaArquivada ? '📤 Desarquivar conversa' : '📦 Arquivar conversa'}</div>
       <div class="msg-dropdown-item" onclick="event.stopPropagation(); alternarFixarConversa('${chatId}')">${isPinned ? '📌 Desafixar conversa' : '📌 Fixar conversa'}</div>
       <div class="msg-dropdown-item" onclick="event.stopPropagation(); alternarNaoLida('${chatId}')">${unreadCount > 0 ? '📩 Marcar como lida' : '🟢 Marcar como não lida'}</div>
-      <div class="msg-dropdown-item" onclick="event.stopPropagation(); alternarArquivamento('${chatId}')">${isListaArquivada ? '📤 Desarquivar conversa' : '📦 Arquivar conversa'}</div>
       <div class="msg-dropdown-item" style="color: #f15c6d;" onclick="event.stopPropagation(); excluirConversa('${chatId}')">🗑️ Excluir conversa</div>
     </div>
   `;
@@ -296,6 +330,7 @@ function gerarHTMLItemChat(chatId, chat, isListaArquivada) {
     sairModoSelecao();
     chatsData[chatId].unread = 0;
     salvarDados();
+    if (isListaArquivada) fecharArquivadas();
     abrirConversa(chatId);
     if (window.innerWidth <= 768) {
       document.querySelector('.sidebar-wrapper').classList.add('hide-mobile');
@@ -351,17 +386,22 @@ function atualizarSidebar() {
     sidebarList.appendChild(gerarHTMLItemChat(chatId, chat, false));
   }
 
-  if (countArchived > 0) {
+  if (countArchived === 0) {
+    archivedList.innerHTML = `<div style="padding: 40px 20px; text-align: center; color: var(--text-secondary);">Nenhuma conversa arquivada.<br><br>Passe o mouse sobre uma conversa e clique em <b>📦</b> ou no menu <b>▼ → Arquivar conversa</b>.</div>`;
+    btnShowArchived.style.display = 'none';
+  } else {
     btnShowArchived.style.display = 'flex';
     archivedCountText.textContent = countArchived;
-  } else {
-    btnShowArchived.style.display = 'none';
   }
 }
 
 function alternarArquivamento(chatId) {
   fecharMenus();
+  if (!chatsData[chatId]) return;
   chatsData[chatId].archived = !chatsData[chatId].archived;
+  if (chatsData[chatId].archived) {
+    chatsData[chatId].pinned = false;
+  }
   salvarDados();
   atualizarSidebar();
 }
@@ -1630,15 +1670,127 @@ function encerrarChamada() {
   abrirConversa(activeChatId);
 }
 
-/* STATUS / STORIES */
-let currentStatusIndex = 0;
+/* STATUS / STORIES SEPARADOS POR CONTATO (IGUAL AO WHATSAPP) */
+const statusDrawer = document.getElementById('status-drawer');
+const statusDrawerList = document.getElementById('status-drawer-list');
+const statusImageInput = document.getElementById('status-image-input');
+let activeStatusGroupIndex = 0;
+let activeStatusSlideIndex = 0;
 let statusTimer = null;
+let currentStatusBgIndex = 0;
+const STATUS_BG_GRADIENTS = [
+  "linear-gradient(135deg, #00a884, #005c4b)",
+  "linear-gradient(135deg, #7f66ff, #282a36)",
+  "linear-gradient(135deg, #D3396D, #3b1022)",
+  "linear-gradient(135deg, #027eb5, #0b141a)",
+  "linear-gradient(135deg, #e65100, #3e2723)"
+];
 
-function abrirModalStatus() {
+function abrirGavetaStatus() {
+  if (!statusDrawer) return;
+  renderizarListaStatus();
+  statusDrawer.classList.add('open');
+}
+
+function fecharGavetaStatus() {
+  if (statusDrawer) statusDrawer.classList.remove('open');
+}
+
+function renderizarListaStatus() {
+  if (!statusDrawerList) return;
+  statusDrawerList.innerHTML = '';
+
+  const meuGrupoIdx = statusList.findIndex(g => g.ownerId === 'me');
+  const meuGrupo = meuGrupoIdx !== -1 ? statusList[meuGrupoIdx] : null;
+  const temMeuStatus = meuGrupo && meuGrupo.items && meuGrupo.items.length > 0;
+  const meuAvatarHTML = myProfile.avatar ? `<img src="${myProfile.avatar}" style="width:100%; height:100%; object-fit:cover;">` : 'Eu';
+
+  const divMeuStatus = document.createElement('div');
+  divMeuStatus.className = 'chat-item';
+  divMeuStatus.innerHTML = `
+    <div class="status-avatar-wrapper ${temMeuStatus ? 'unseen' : ''}">
+      <div class="avatar" style="background-color: var(--primary-color)">${meuAvatarHTML}</div>
+      ${!temMeuStatus ? `<span class="status-add-badge">+</span>` : ''}
+    </div>
+    <div class="chat-item-info">
+      <div class="chat-item-top">
+        <span class="chat-item-name">Meu status</span>
+      </div>
+      <div class="chat-item-bottom">
+        <span class="chat-item-last-msg">${temMeuStatus ? `${meuGrupo.items.length} atualização(ões) • ${meuGrupo.items[meuGrupo.items.length - 1].time}` : 'Toque para atualizar seu status'}</span>
+      </div>
+    </div>
+  `;
+  divMeuStatus.onclick = () => {
+    if (temMeuStatus) {
+      abrirStatusDeUsuario(meuGrupoIdx);
+    } else {
+      abrirModalCriarStatus();
+    }
+  };
+  statusDrawerList.appendChild(divMeuStatus);
+
+  const recentes = [];
+  const vistos = [];
+  statusList.forEach((grupo, idx) => {
+    if (grupo.ownerId === 'me' || !grupo.items || grupo.items.length === 0) return;
+    if (grupo.seen) vistos.push({ grupo, idx });
+    else recentes.push({ grupo, idx });
+  });
+
+  if (recentes.length > 0) {
+    const titleRec = document.createElement('div');
+    titleRec.className = 'status-section-title';
+    titleRec.textContent = 'Atualizações recentes';
+    statusDrawerList.appendChild(titleRec);
+
+    recentes.forEach(({ grupo, idx }) => {
+      statusDrawerList.appendChild(criarItemContatoStatus(grupo, idx, false));
+    });
+  }
+
+  if (vistos.length > 0) {
+    const titleVis = document.createElement('div');
+    titleVis.className = 'status-section-title';
+    titleVis.textContent = 'Atualizações vistas';
+    statusDrawerList.appendChild(titleVis);
+
+    vistos.forEach(({ grupo, idx }) => {
+      statusDrawerList.appendChild(criarItemContatoStatus(grupo, idx, true));
+    });
+  }
+}
+
+function criarItemContatoStatus(grupo, idx, isSeen) {
+  const ultimoSlide = grupo.items[grupo.items.length - 1];
+  const div = document.createElement('div');
+  div.className = 'chat-item';
+  let avatarHTML = grupo.avatar || grupo.user.charAt(0);
+  if (avatarHTML.length > 5) avatarHTML = `<img src="${avatarHTML}" style="width:100%; height:100%; object-fit:cover;">`;
+
+  div.innerHTML = `
+    <div class="status-avatar-wrapper ${isSeen ? 'seen' : 'unseen'}">
+      <div class="avatar" style="background-color: ${grupo.color || '#00a884'}">${avatarHTML}</div>
+    </div>
+    <div class="chat-item-info">
+      <div class="chat-item-top">
+        <span class="chat-item-name">${grupo.user}</span>
+        <span class="chat-item-time">${grupo.items.length} foto/texto</span>
+      </div>
+      <div class="chat-item-bottom">
+        <span class="chat-item-last-msg">${ultimoSlide.time}</span>
+      </div>
+    </div>
+  `;
+  div.onclick = () => abrirStatusDeUsuario(idx);
+  return div;
+}
+
+function abrirStatusDeUsuario(groupIdx) {
   const modal = document.getElementById('status-modal');
-  if (!modal) return;
-  if (!statusList || statusList.length === 0) statusList = obterStatusPadrao();
-  currentStatusIndex = 0;
+  if (!modal || !statusList[groupIdx]) return;
+  activeStatusGroupIndex = groupIdx;
+  activeStatusSlideIndex = 0;
   modal.style.display = 'flex';
   setTimeout(() => modal.classList.add('show'), 10);
   mostrarStatusAtual();
@@ -1646,28 +1798,52 @@ function abrirModalStatus() {
 
 function mostrarStatusAtual() {
   if (statusTimer) clearTimeout(statusTimer);
-  const st = statusList[currentStatusIndex];
-  if (!st) { fecharModalStatus(); return; }
+  const grupo = statusList[activeStatusGroupIndex];
+  if (!grupo || !grupo.items || !grupo.items[activeStatusSlideIndex]) {
+    fecharModalStatus();
+    return;
+  }
+  const slide = grupo.items[activeStatusSlideIndex];
 
   const progContainer = document.getElementById('status-progress-container');
-  progContainer.innerHTML = statusList.map((_, i) => `
+  progContainer.innerHTML = grupo.items.map((_, i) => `
     <div class="status-progress-seg">
-      <div class="status-progress-fill" id="status-fill-${i}" style="width: ${i < currentStatusIndex ? '100%' : '0%'}"></div>
+      <div class="status-progress-fill" id="status-fill-${i}" style="width: ${i < activeStatusSlideIndex ? '100%' : '0%'}"></div>
     </div>
   `).join('');
 
   const avatarEl = document.getElementById('status-user-avatar');
-  avatarEl.style.backgroundColor = st.color || '#00a884';
-  avatarEl.textContent = st.avatar || 'S';
-  document.getElementById('status-user-name').textContent = st.user;
-  document.getElementById('status-user-time').textContent = st.time;
+  avatarEl.style.backgroundColor = grupo.color || '#00a884';
+  if (grupo.ownerId === 'me' && myProfile.avatar) {
+    avatarEl.innerHTML = `<img src="${myProfile.avatar}" style="width:100%; height:100%; object-fit:cover;">`;
+  } else {
+    avatarEl.textContent = grupo.avatar || 'S';
+  }
+  document.getElementById('status-user-name').textContent = grupo.ownerId === 'me' ? 'Meu status' : grupo.user;
+  document.getElementById('status-user-time').textContent = slide.time;
+
+  const btnDeleteMyStatus = document.getElementById('btn-delete-my-status');
+  const replyFooter = document.getElementById('status-reply-footer');
+  if (btnDeleteMyStatus) btnDeleteMyStatus.style.display = grupo.ownerId === 'me' ? 'flex' : 'none';
+  if (replyFooter) replyFooter.style.display = grupo.ownerId === 'me' ? 'none' : 'flex';
 
   const bodyEl = document.getElementById('status-body');
-  bodyEl.style.background = st.bg || 'linear-gradient(135deg, #00a884, #005c4b)';
-  bodyEl.textContent = st.text;
+  if (slide.isImage) {
+    bodyEl.style.background = '#000';
+    bodyEl.innerHTML = `<img src="${slide.text}" alt="Status">`;
+  } else {
+    bodyEl.style.background = slide.bg || STATUS_BG_GRADIENTS[0];
+    bodyEl.textContent = slide.text;
+  }
+
+  if (activeStatusSlideIndex === grupo.items.length - 1) {
+    grupo.seen = true;
+    salvarDados();
+    renderizarListaStatus();
+  }
 
   setTimeout(() => {
-    const fill = document.getElementById(`status-fill-${currentStatusIndex}`);
+    const fill = document.getElementById(`status-fill-${activeStatusSlideIndex}`);
     if (fill) {
       fill.style.transition = 'width 4.5s linear';
       fill.style.width = '100%';
@@ -1677,36 +1853,125 @@ function mostrarStatusAtual() {
   statusTimer = setTimeout(() => proximoStatus(), 4600);
 }
 
-function proximoStatus() {
-  if (currentStatusIndex < statusList.length - 1) {
-    currentStatusIndex++;
+function proximoStatus(e) {
+  if (e) e.stopPropagation();
+  const grupo = statusList[activeStatusGroupIndex];
+  if (!grupo) { fecharModalStatus(); return; }
+  if (activeStatusSlideIndex < grupo.items.length - 1) {
+    activeStatusSlideIndex++;
     mostrarStatusAtual();
   } else {
     fecharModalStatus();
   }
 }
 
-function criarMeuStatus() {
-  if (statusTimer) clearTimeout(statusTimer);
-  const texto = prompt("Digite o texto para publicar no seu Status:");
-  if (texto && texto.trim()) {
-    const bgs = [
-      "linear-gradient(135deg, #00a884, #111b21)",
-      "linear-gradient(135deg, #7f66ff, #282a36)",
-      "linear-gradient(135deg, #D3396D, #3b1022)"
-    ];
-    statusList.unshift({
-      user: myProfile.name || "Meu Status",
-      avatar: "Eu",
-      color: "#00a884",
-      time: `Hoje às ${formatarHora()}`,
-      bg: bgs[Math.floor(Math.random() * bgs.length)],
-      text: texto.trim()
-    });
-    salvarDados();
-    currentStatusIndex = 0;
+function statusAnterior(e) {
+  if (e) e.stopPropagation();
+  if (activeStatusSlideIndex > 0) {
+    activeStatusSlideIndex--;
+    mostrarStatusAtual();
+  } else {
+    mostrarStatusAtual();
   }
+}
+
+function excluirSlideStatusAtual() {
+  if (statusTimer) clearTimeout(statusTimer);
+  const grupo = statusList[activeStatusGroupIndex];
+  if (!grupo || grupo.ownerId !== 'me') return;
+  grupo.items.splice(activeStatusSlideIndex, 1);
+  if (grupo.items.length === 0) {
+    statusList.splice(activeStatusGroupIndex, 1);
+    salvarDados();
+    renderizarListaStatus();
+    fecharModalStatus();
+    return;
+  }
+  activeStatusSlideIndex = Math.max(0, activeStatusSlideIndex - 1);
+  salvarDados();
+  renderizarListaStatus();
   mostrarStatusAtual();
+}
+
+function abrirModalCriarStatus() {
+  const modal = document.getElementById('create-status-modal');
+  const textarea = document.getElementById('new-status-textarea');
+  if (!modal) return;
+  if (textarea) textarea.value = '';
+  modal.style.display = 'flex';
+  setTimeout(() => {
+    modal.classList.add('show');
+    if (textarea) textarea.focus();
+  }, 10);
+}
+
+function fecharModalCriarStatus() {
+  const modal = document.getElementById('create-status-modal');
+  if (!modal) return;
+  modal.classList.remove('show');
+  setTimeout(() => modal.style.display = 'none', 300);
+}
+
+function alternarCorNovoStatus() {
+  currentStatusBgIndex = (currentStatusBgIndex + 1) % STATUS_BG_GRADIENTS.length;
+  const box = document.getElementById('create-status-box');
+  if (box) box.style.background = STATUS_BG_GRADIENTS[currentStatusBgIndex];
+}
+
+function adicionarSlideAoMeuStatus(novoSlide) {
+  let meuGrupo = statusList.find(g => g.ownerId === 'me');
+  if (!meuGrupo) {
+    meuGrupo = {
+      ownerId: 'me',
+      user: myProfile.name || 'Meu status',
+      avatar: 'Eu',
+      color: '#00a884',
+      seen: false,
+      items: []
+    };
+    statusList.unshift(meuGrupo);
+  }
+  meuGrupo.items.push(novoSlide);
+  meuGrupo.seen = false;
+  salvarDados();
+  renderizarListaStatus();
+}
+
+function publicarStatusTexto() {
+  const textarea = document.getElementById('new-status-textarea');
+  const texto = textarea ? textarea.value.trim() : '';
+  if (!texto) {
+    alert('Digite uma mensagem para o seu Status!');
+    return;
+  }
+  adicionarSlideAoMeuStatus({
+    id: Date.now(),
+    time: `Hoje às ${formatarHora()}`,
+    bg: STATUS_BG_GRADIENTS[currentStatusBgIndex],
+    text: texto,
+    isImage: false
+  });
+  fecharModalCriarStatus();
+}
+
+if (statusImageInput) {
+  statusImageInput.addEventListener('change', function (e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (file.size > 2.5 * 1024 * 1024) { alert("Limite de 2.5 MB."); this.value = ''; return; }
+    const reader = new FileReader();
+    reader.onload = function (evt) {
+      adicionarSlideAoMeuStatus({
+        id: Date.now(),
+        time: `Hoje às ${formatarHora()}`,
+        bg: '#000',
+        text: evt.target.result,
+        isImage: true
+      });
+    };
+    reader.readAsDataURL(file);
+    this.value = '';
+  });
 }
 
 function responderStatus(e) {
@@ -1714,13 +1979,18 @@ function responderStatus(e) {
   const input = document.getElementById('status-reply-input');
   const txt = input ? input.value.trim() : '';
   if (!txt) return;
-  const st = statusList[currentStatusIndex];
+  const grupo = statusList[activeStatusGroupIndex];
+  const slide = grupo.items[activeStatusSlideIndex];
   input.value = '';
   fecharModalStatus();
+  fecharGavetaStatus();
+  if (grupo.ownerId && chatsData[grupo.ownerId]) {
+    activeChatId = grupo.ownerId;
+  }
   processarEnvioMensagem({
     id: Date.now(),
     text: txt,
-    replyTo: { id: 0, author: `Status de ${st.user}`, text: st.text },
+    replyTo: { id: 0, author: `Status de ${grupo.user}`, text: slide.isImage ? '📷 Foto de Status' : slide.text },
     time: formatarHora(),
     type: 'sent',
     status: 'sent',
@@ -1765,6 +2035,11 @@ function abrirPerfilContato() {
   document.getElementById('contact-big-name').textContent = chat.name;
   document.getElementById('contact-big-phone').textContent = chat.phone;
   document.getElementById('contact-big-bio').textContent = chat.recado;
+
+  const btnArchiveDrawer = document.getElementById('btn-archive-contact-drawer');
+  if (btnArchiveDrawer) {
+    btnArchiveDrawer.textContent = chat.archived ? '📤 Desarquivar conversa' : '📦 Arquivar conversa';
+  }
 
   const mediaGrid = document.getElementById('contact-media-grid');
   if (mediaGrid) {
@@ -1913,10 +2188,15 @@ function voltarParaLista(e) {
 }
 
 window.addEventListener('popstate', () => {
+  const statusModalEl = document.getElementById('status-modal');
+  const createStatusModalEl = document.getElementById('create-status-modal');
+  if (statusModalEl && statusModalEl.classList.contains('show')) { fecharModalStatus(); return; }
+  if (createStatusModalEl && createStatusModalEl.classList.contains('show')) { fecharModalCriarStatus(); return; }
   if (mediaModal && mediaModal.classList.contains('show')) { fecharModal(); return; }
   if (cameraModal && cameraModal.classList.contains('show') && btnCloseCamera) { btnCloseCamera.onclick(); return; }
   if (contactDrawer && contactDrawer.classList.contains('open')) { fecharPerfilContato(); return; }
   if (myProfileDrawer && myProfileDrawer.classList.contains('open')) { fecharMeuPerfil(); return; }
+  if (statusDrawer && statusDrawer.classList.contains('open')) { fecharGavetaStatus(); return; }
   if (archivedDrawer && archivedDrawer.classList.contains('open')) { fecharArquivadas(); return; }
   if (starredDrawer && starredDrawer.classList.contains('open')) { fecharFavoritas(); return; }
   if (isSelectionMode) { sairModoSelecao(); return; }

@@ -100,27 +100,50 @@
     </div>
   </div>
 
-  <!-- MODAL DE STATUS / STORIES -->
+  <!-- MODAL DE STATUS / STORIES (VISUALIZADOR POR CONTATO) -->
   <div id="status-modal" class="modal">
     <div class="status-viewer fade-in-content">
       <div class="status-progress-container" id="status-progress-container"></div>
       <div class="status-header">
         <div style="display: flex; align-items: center; gap: 10px;">
+          <button class="btn-icon" style="color: #fff; padding: 4px;" onclick="fecharModalStatus()">⬅</button>
           <div class="avatar" id="status-user-avatar">M</div>
           <div>
             <div id="status-user-name" style="color: #fff; font-weight: 600; font-size: 15px;">Maria Silva</div>
             <div id="status-user-time" style="color: rgba(255,255,255,0.7); font-size: 12px;">Hoje às 14:20</div>
           </div>
         </div>
-        <div style="display: flex; gap: 8px;">
-          <button class="btn-icon" style="color: #fff;" onclick="criarMeuStatus()" title="Postar novo Status">➕</button>
+        <div style="display: flex; gap: 6px;">
+          <button id="btn-delete-my-status" class="btn-icon" style="color: #ff6b6b; display: none;" onclick="excluirSlideStatusAtual()" title="Apagar este status">🗑️</button>
           <button class="btn-icon" style="color: #fff;" onclick="fecharModalStatus()">✖</button>
         </div>
       </div>
-      <div class="status-body" id="status-body" onclick="proximoStatus()"></div>
-      <div class="status-footer">
+      <div class="status-body-wrapper">
+        <button class="status-nav-btn left" onclick="statusAnterior(event)" title="Anterior">‹</button>
+        <div class="status-body" id="status-body" onclick="proximoStatus()"></div>
+        <button class="status-nav-btn right" onclick="proximoStatus(event)" title="Próximo">›</button>
+      </div>
+      <div class="status-footer" id="status-reply-footer">
         <input type="text" id="status-reply-input" placeholder="Responder ao status..." onclick="event.stopPropagation()">
         <button class="btn-send" style="width: 40px; height: 40px;" onclick="responderStatus(event)">➤</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL CRIAR NOVO STATUS DE TEXTO -->
+  <div id="create-status-modal" class="modal">
+    <div class="status-viewer fade-in-content" id="create-status-box" style="background: linear-gradient(135deg, #00a884, #005c4b);">
+      <div class="status-header">
+        <button class="btn-icon" style="color: #fff;" onclick="fecharModalCriarStatus()">✖</button>
+        <div style="display: flex; gap: 10px;">
+          <button class="btn-icon" style="color: #fff; font-size: 20px;" onclick="alternarCorNovoStatus()" title="Mudar cor de fundo">🎨</button>
+        </div>
+      </div>
+      <div class="status-body" style="cursor: text;">
+        <textarea id="new-status-textarea" placeholder="Digite um status..." maxlength="200"></textarea>
+      </div>
+      <div class="status-footer" style="justify-content: flex-end;">
+        <button class="btn-send" style="border-radius: 24px; padding: 10px 22px; gap: 8px;" onclick="publicarStatusTexto()">Publicar ➤</button>
       </div>
     </div>
   </div>
@@ -181,6 +204,22 @@
         </div>
       </div>
 
+      <!-- GAVETA: STATUS (SEPARADOS POR CONTATO IGUAL AO WHATSAPP) -->
+      <div id="status-drawer" class="drawer left-drawer">
+        <header class="drawer-header" style="justify-content: space-between; align-items: flex-end;">
+          <div style="display: flex; align-items: center; gap: 15px;">
+            <button class="btn-icon" onclick="fecharGavetaStatus()">⬅</button>
+            <h2>Status</h2>
+          </div>
+          <div style="display: flex; gap: 6px;">
+            <button class="btn-icon" onclick="abrirModalCriarStatus()" title="Novo status de texto">✎</button>
+            <button class="btn-icon" onclick="document.getElementById('status-image-input').click()" title="Novo status com foto">📷</button>
+            <input type="file" id="status-image-input" accept="image/*" style="display: none;">
+          </div>
+        </header>
+        <div class="chat-list" id="status-drawer-list"></div>
+      </div>
+
       <!-- GAVETA: ARQUIVADAS -->
       <div id="archived-drawer" class="drawer left-drawer">
         <header class="drawer-header"><button class="btn-icon" onclick="fecharArquivadas()">⬅</button><h2>Arquivadas</h2></header>
@@ -198,7 +237,7 @@
           <div class="avatar" id="sidebar-my-avatar" style="cursor: pointer;" onclick="abrirMeuPerfil()" title="Meu Perfil">Eu</div>
           <div style="display: flex; gap: 4px; align-items: center;">
             <button id="btn-install-pwa" class="btn-install-pill" onclick="clicarInstalarApp()" title="Instalar aplicativo">📲 Instalar</button>
-            <button class="btn-icon" onclick="abrirModalStatus()" title="Status / Stories">⭕</button>
+            <button class="btn-icon" onclick="abrirGavetaStatus()" title="Status / Stories">⭕</button>
             <button class="btn-icon" onclick="abrirModalNovoContato()" title="Nova conversa">➕</button>
             <button class="btn-icon" onclick="abrirFavoritas()" title="Mensagens favoritas">⭐</button>
             <button class="btn-icon" onclick="abrirModalTema()" title="Temas">🎨</button>
@@ -217,6 +256,7 @@
             <button class="filter-chip active" data-filter="all" onclick="mudarFiltroSidebar('all', this)">Todas</button>
             <button class="filter-chip" data-filter="unread" onclick="mudarFiltroSidebar('unread', this)">Não lidas</button>
             <button class="filter-chip" data-filter="pinned" onclick="mudarFiltroSidebar('pinned', this)">Fixadas</button>
+            <button class="filter-chip" onclick="abrirArquivadas()">📦 Arquivadas</button>
           </div>
         </div>
 
@@ -316,7 +356,8 @@
             <label>Mídia, links e docs</label>
             <div id="contact-media-grid" class="contact-media-grid"></div>
           </div>
-          <div class="profile-info-block" style="margin-top: 10px;">
+          <div class="profile-info-block" style="margin-top: 10px; display: flex; flex-direction: column; gap: 10px;">
+            <button id="btn-archive-contact-drawer" class="btn-archive-outline" onclick="alternarArquivamento(activeChatId); fecharPerfilContato();">📦 Arquivar conversa</button>
             <button class="btn-danger-outline" onclick="limparConversaAtual()">🗑️ Limpar mensagens da conversa</button>
           </div>
         </div>
