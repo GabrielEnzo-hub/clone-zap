@@ -1,4 +1,4 @@
-console.log("🚀 CLONEZAP: VERSÃO COMPLETA (PWA + Recursos Avançados)");
+console.log("🚀 CLONEZAP: VERSÃO MOBILE GESTURES (PWA App Completo)");
 
 if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
   Notification.requestPermission();
@@ -17,7 +17,81 @@ let replyingToMsg = null;
 let editingMsgId = null;
 let forwardingMsgId = null;
 let statusList = [];
+let callsHistory = [];
+let activeMobileTab = "chats";
+let confirmCallback = null;
 
+/* FEEDBACK TÁTIL (VIBRAÇÃO NATIVA) E TOASTS */
+function vibrar(padrao = 12) {
+  try {
+    if (navigator.vibrate) navigator.vibrate(padrao);
+  } catch (e) {}
+}
+
+function mostrarAviso(titulo, mensagem) {
+  showNotification(titulo, mensagem, null, true);
+}
+
+function abrirDialogoConfirmacao(titulo, texto, textoOk = "Confirmar") {
+  return new Promise((resolve) => {
+    const modal = document.getElementById('custom-confirm-modal');
+    const titleEl = document.getElementById('confirm-modal-title');
+    const textEl = document.getElementById('confirm-modal-text');
+    const okBtn = document.getElementById('btn-confirm-ok');
+    if (!modal) {
+      resolve(window.confirm(texto));
+      return;
+    }
+    titleEl.textContent = titulo;
+    textEl.textContent = texto;
+    okBtn.textContent = textoOk;
+    confirmCallback = resolve;
+    modal.style.display = 'flex';
+    setTimeout(() => modal.classList.add('show'), 10);
+  });
+}
+
+function fecharDialogoConfirmacao(resultado) {
+  const modal = document.getElementById('custom-confirm-modal');
+  if (modal) {
+    modal.classList.remove('show');
+    setTimeout(() => { modal.style.display = 'none'; }, 220);
+  }
+  if (confirmCallback) {
+    const cb = confirmCallback;
+    confirmCallback = null;
+    cb(resultado);
+  }
+}
+
+/* SPLASH SCREEN E VISUAL VIEWPORT (TECLADO VIRTUAL MOBILE) */
+window.addEventListener('load', () => {
+  const splash = document.getElementById('app-splash');
+  if (splash) {
+    setTimeout(() => {
+      splash.classList.add('hide');
+      setTimeout(() => splash.remove(), 400);
+    }, 450);
+  }
+});
+
+if (window.visualViewport) {
+  const ajustarViewportTeclado = () => {
+    const appContainer = document.getElementById('app-container');
+    if (!appContainer) return;
+    if (window.innerWidth <= 768) {
+      appContainer.style.height = `${window.visualViewport.height}px`;
+      if (chatWindow && document.activeElement === document.getElementById('message-input')) {
+        setTimeout(() => { chatWindow.scrollTop = chatWindow.scrollHeight; }, 50);
+      }
+    } else {
+      appContainer.style.height = '100%';
+    }
+  };
+  window.visualViewport.addEventListener('resize', ajustarViewportTeclado);
+}
+
+/* CARREGAMENTO E PERSISTÊNCIA */
 function carregarDados() {
   const dadosSalvos = localStorage.getItem('whatsapp_clone_data_v25');
   if (dadosSalvos) {
@@ -25,6 +99,7 @@ function carregarDados() {
     chatsData = dataObj.chats || {};
     myProfile = dataObj.profile || { name: "Administrador", bio: "Disponível", avatar: null, theme: "dark", autoReply: true };
     statusList = dataObj.stories || obterStatusPadrao();
+    callsHistory = dataObj.calls || obterChamadasPadrao();
   } else {
     chatsData = {
       "chat_maria": {
@@ -38,7 +113,7 @@ function carregarDados() {
         unread: 0,
         online: true,
         messages: [
-          { id: Date.now() - 60000, text: "Olá! Tudo bem? Viu as novas funções do nosso app?", time: "14:02", type: "received", isImage: false, isVideo: false, isAudio: false, deleted: false, audioDuration: 0, starred: true }
+          { id: Date.now() - 60000, text: "Olá! Tudo bem? Deslize esta mensagem para a direita para responder ou segure nela para reagir!", time: "14:02", type: "received", isImage: false, isVideo: false, isAudio: false, deleted: false, audioDuration: 0, starred: true }
         ]
       },
       "chat_joao": {
@@ -52,7 +127,7 @@ function carregarDados() {
         unread: 1,
         online: true,
         messages: [
-          { id: Date.now() - 30000, text: "Testando o retorno no celular! Ficou top demais 🔥", time: "09:30", type: "received", isImage: false, isVideo: false, isAudio: false, deleted: false, audioDuration: 0 }
+          { id: Date.now() - 30000, text: "Testando os gestos de celular no app! Ficou top demais 🔥", time: "09:30", type: "received", isImage: false, isVideo: false, isAudio: false, deleted: false, audioDuration: 0 }
         ]
       },
       "chat_grupo": {
@@ -66,12 +141,13 @@ function carregarDados() {
         unread: 0,
         online: true,
         messages: [
-          { id: Date.now() - 15000, text: "Bem-vindos ao grupo! Experimentem reagir ou responder às mensagens dando dois cliques.", time: "11:15", type: "received", isImage: false, isVideo: false, isAudio: false, deleted: false, audioDuration: 0 }
+          { id: Date.now() - 15000, text: "Bem-vindos ao grupo! Experimentem deslizar a borda esquerda para voltar ou segurar no microfone para gravar.", time: "11:15", type: "received", isImage: false, isVideo: false, isAudio: false, deleted: false, audioDuration: 0 }
         ]
       }
     };
     myProfile = { name: "Administrador", bio: "Disponível", avatar: null, theme: "dark", autoReply: true };
     statusList = obterStatusPadrao();
+    callsHistory = obterChamadasPadrao();
     salvarDados();
   }
 
@@ -81,8 +157,11 @@ function carregarDados() {
 
   if (!statusList || statusList.length === 0 || !Array.isArray(statusList[0].items)) {
     statusList = obterStatusPadrao();
-    salvarDados();
   }
+  if (!Array.isArray(callsHistory)) {
+    callsHistory = obterChamadasPadrao();
+  }
+  salvarDados();
   mudarTema(myProfile.theme || 'dark');
 }
 
@@ -96,7 +175,7 @@ function obterStatusPadrao() {
       seen: false,
       items: [
         { id: 101, time: "Hoje às 13:45", bg: "linear-gradient(135deg, #00a884, #005c4b)", text: "Dia produtivo por aqui! Focada nos novos projetos 🚀✨", isImage: false },
-        { id: 102, time: "Hoje às 14:20", bg: "linear-gradient(135deg, #0f3d3e, #111b21)", text: "Transformando nosso CloneZap em um app completo! 📱💻", isImage: false }
+        { id: 102, time: "Hoje às 14:20", bg: "linear-gradient(135deg, #0f3d3e, #111b21)", text: "Segure na tela para pausar o status ou deslize para baixo para fechar! 📱", isImage: false }
       ]
     },
     {
@@ -117,9 +196,16 @@ function obterStatusPadrao() {
       color: "#7f66ff",
       seen: false,
       items: [
-        { id: 301, time: "Hoje às 09:15", bg: "linear-gradient(135deg, #7f66ff, #282a36)", text: "Novo update liberado para a comunidade! Bora codar 🚀🇧🇷", isImage: false }
+        { id: 301, time: "Hoje às 09:15", bg: "linear-gradient(135deg, #7f66ff, #282a36)", text: "Novo update mobile com gestos completos liberado! 🚀🇧🇷", isImage: false }
       ]
     }
+  ];
+}
+
+function obterChamadasPadrao() {
+  return [
+    { id: 1, chatId: "chat_maria", name: "Maria Silva", avatar: "M", color: "#00a884", type: "video", direction: "incoming", time: "Hoje, 14:10", duration: "04:22" },
+    { id: 2, chatId: "chat_joao", name: "João Pedro", avatar: "J", color: "#53bdeb", type: "voice", direction: "outgoing", time: "Ontem, 19:45", duration: "01:15" }
   ];
 }
 
@@ -127,7 +213,8 @@ function salvarDados() {
   localStorage.setItem('whatsapp_clone_data_v25', JSON.stringify({
     chats: chatsData,
     profile: myProfile,
-    stories: statusList
+    stories: statusList,
+    calls: callsHistory
   }));
 }
 
@@ -136,8 +223,16 @@ function alternarAutoReply(val) {
   salvarDados();
 }
 
-function abrirModalTema() { document.getElementById("theme-modal").style.display = "flex"; setTimeout(() => document.getElementById("theme-modal").classList.add("show"), 10); }
-function fecharModalTema() { document.getElementById("theme-modal").classList.remove("show"); setTimeout(() => document.getElementById("theme-modal").style.display = "none", 300); }
+function abrirModalTema() {
+  const m = document.getElementById("theme-modal");
+  m.style.display = "flex";
+  setTimeout(() => m.classList.add("show"), 10);
+}
+function fecharModalTema() {
+  const m = document.getElementById("theme-modal");
+  m.classList.remove("show");
+  setTimeout(() => m.style.display = "none", 250);
+}
 function mudarTema(themeName) {
   document.body.className = `theme-${themeName}`;
   myProfile.theme = themeName;
@@ -161,7 +256,7 @@ function playSound(type) {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(600, audioCtx.currentTime);
       osc.frequency.exponentialRampToValueAtTime(300, audioCtx.currentTime + 0.1);
-      gain.gain.setValueAtTime(0.35, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.32, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
       osc.start();
       osc.stop(audioCtx.currentTime + 0.1);
@@ -169,14 +264,14 @@ function playSound(type) {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(440, audioCtx.currentTime);
       osc.frequency.setValueAtTime(480, audioCtx.currentTime + 0.2);
-      gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
       osc.start();
       osc.stop(audioCtx.currentTime + 0.8);
     } else {
       osc.type = 'sine';
       osc.frequency.setValueAtTime(800, audioCtx.currentTime);
-      gain.gain.setValueAtTime(0.6, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.55, audioCtx.currentTime);
       gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.45);
       osc.start();
       osc.stop(audioCtx.currentTime + 0.45);
@@ -221,7 +316,7 @@ document.getElementById('my-bio-input').addEventListener('keypress', (e) => { if
 document.getElementById('my-avatar-input').addEventListener('change', function (e) {
   const file = e.target.files[0];
   if (!file) return;
-  if (file.size > 2.5 * 1024 * 1024) { alert("Máximo 2.5MB."); return; }
+  if (file.size > 2.5 * 1024 * 1024) { mostrarAviso("Arquivo grande", "Tamanho máximo de 2.5 MB."); return; }
   const reader = new FileReader();
   reader.onload = function (evt) {
     myProfile.avatar = evt.target.result;
@@ -236,11 +331,87 @@ document.getElementById('my-avatar-input').addEventListener('change', function (
 function visualizarMinhaFoto(e) {
   e.stopPropagation();
   if (myProfile.avatar) abrirModalMedia(myProfile.avatar, 'image');
-  else alert('Você ainda não adicionou uma foto.');
+  else mostrarAviso('Perfil', 'Você ainda não adicionou uma foto de perfil.');
+}
+
+/* NAVEGAÇÃO MOBILE INFERIOR (BOTTOM BAR) E FAB */
+function atualizarIndicadoresNavegacao() {
+  let totalNaoLidas = 0;
+  for (const id in chatsData) {
+    if (!chatsData[id].archived && chatsData[id].unread > 0) {
+      totalNaoLidas += chatsData[id].unread;
+    }
+  }
+  const badge = document.getElementById('nav-unread-dot');
+  if (badge) {
+    if (totalNaoLidas > 0) {
+      badge.textContent = totalNaoLidas > 99 ? '99+' : totalNaoLidas;
+      badge.style.display = 'flex';
+    } else {
+      badge.style.display = 'none';
+    }
+  }
+
+  const temStatusNovo = statusList.some(g => g.ownerId !== 'me' && !g.seen && g.items && g.items.length > 0);
+  const statusDot = document.getElementById('nav-status-dot');
+  if (statusDot) {
+    statusDot.style.display = temStatusNovo ? 'block' : 'none';
+  }
+}
+
+function sincronizarAbaAtivaUI(tab) {
+  activeMobileTab = tab;
+  document.querySelectorAll('.bottom-nav-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.tab === tab);
+  });
+  const fab = document.getElementById('mobile-fab');
+  if (!fab) return;
+  if (tab === 'chats') {
+    fab.innerHTML = '💬';
+    fab.style.display = 'flex';
+    fab.title = 'Nova conversa';
+  } else if (tab === 'status') {
+    fab.innerHTML = '📷';
+    fab.style.display = 'flex';
+    fab.title = 'Novo status';
+  } else if (tab === 'calls') {
+    fab.innerHTML = '📞';
+    fab.style.display = 'flex';
+    fab.title = 'Ligar para contato';
+  } else {
+    fab.style.display = 'none';
+  }
+}
+
+function selecionarAbaMobile(tab) {
+  vibrar(8);
+  sincronizarAbaAtivaUI(tab);
+
+  if (myProfileDrawer) myProfileDrawer.classList.remove('open');
+  if (statusDrawer) statusDrawer.classList.remove('open');
+  if (callsDrawer) callsDrawer.classList.remove('open');
+  if (archivedDrawer) archivedDrawer.classList.remove('open');
+  if (starredDrawer) starredDrawer.classList.remove('open');
+
+  if (tab === 'status') abrirGavetaStatus(false);
+  else if (tab === 'calls') abrirGavetaChamadas(false);
+  else if (tab === 'profile') abrirMeuPerfil(false);
+}
+
+function acaoFabMobile() {
+  vibrar(10);
+  if (activeMobileTab === 'status') {
+    abrirModalCriarStatus();
+  } else if (activeMobileTab === 'calls') {
+    iniciarChamada('voice');
+  } else {
+    abrirModalNovoContato();
+  }
 }
 
 /* FILTROS E BUSCA NA SIDEBAR */
 function mudarFiltroSidebar(filtro, btnEl) {
+  vibrar(8);
   currentSidebarFilter = filtro;
   document.querySelectorAll('.filter-chip').forEach(b => b.classList.remove('active'));
   if (btnEl) btnEl.classList.add('active');
@@ -281,6 +452,17 @@ function gerarHTMLItemChat(chatId, chat, isListaArquivada) {
     }
     ultimaMensagem = resumoMensagemTexto(lastMsg);
   }
+
+  const wrapper = document.createElement('div');
+  wrapper.className = 'chat-item-swipe-wrap';
+
+  const bgLeft = document.createElement('div');
+  bgLeft.className = 'chat-swipe-bg left-action';
+  bgLeft.textContent = (chat.unread || 0) > 0 ? '📩 Marcar lida' : '🟢 Não lida';
+
+  const bgRight = document.createElement('div');
+  bgRight.className = 'chat-swipe-bg right-action';
+  bgRight.textContent = isListaArquivada ? '📤 Desarquivar' : '📦 Arquivar';
 
   const divItem = document.createElement('div');
   divItem.classList.add('chat-item');
@@ -326,18 +508,80 @@ function gerarHTMLItemChat(chatId, chat, isListaArquivada) {
     ${menuHTML}
   `;
 
+  /* GESTOS DE SWIPE NA LISTA DE CONVERSAS (ESQUERDA = ARQUIVAR, DIREITA = NÃO LIDA) */
+  let startX = 0, startY = 0, currentDX = 0, axisLocked = null, vibratedThreshold = false;
+  let wasSwiped = false;
+
+  divItem.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    currentDX = 0;
+    axisLocked = null;
+    vibratedThreshold = false;
+    wasSwiped = false;
+    divItem.style.transition = 'none';
+  }, { passive: true });
+
+  divItem.addEventListener('touchmove', (e) => {
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+
+    if (!axisLocked && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+      axisLocked = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+    if (axisLocked !== 'x') return;
+
+    wasSwiped = true;
+    currentDX = Math.max(-110, Math.min(110, dx));
+    divItem.style.transform = `translateX(${currentDX}px)`;
+
+    if (currentDX < -12) {
+      bgRight.style.opacity = Math.min(1, Math.abs(currentDX) / 65);
+      bgLeft.style.opacity = 0;
+    } else if (currentDX > 12) {
+      bgLeft.style.opacity = Math.min(1, currentDX / 65);
+      bgRight.style.opacity = 0;
+    }
+
+    if (Math.abs(currentDX) >= 70 && !vibratedThreshold) {
+      vibrar(15);
+      vibratedThreshold = true;
+    }
+  }, { passive: true });
+
+  divItem.addEventListener('touchend', () => {
+    divItem.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+    divItem.style.transform = 'translateX(0)';
+    bgLeft.style.opacity = 0;
+    bgRight.style.opacity = 0;
+
+    if (currentDX <= -70) {
+      alternarArquivamento(chatId);
+    } else if (currentDX >= 70) {
+      alternarNaoLida(chatId);
+    }
+    axisLocked = null;
+  });
+
   divItem.onclick = () => {
+    if (wasSwiped) { wasSwiped = false; return; }
+    vibrar(6);
     sairModoSelecao();
     chatsData[chatId].unread = 0;
     salvarDados();
     if (isListaArquivada) fecharArquivadas();
     abrirConversa(chatId);
     if (window.innerWidth <= 768) {
-      document.querySelector('.sidebar-wrapper').classList.add('hide-mobile');
+      document.getElementById('sidebar-wrapper').classList.add('hide-mobile');
       history.pushState({ view: 'chat', chatId }, '');
     }
   };
-  return divItem;
+
+  wrapper.appendChild(bgLeft);
+  wrapper.appendChild(bgRight);
+  wrapper.appendChild(divItem);
+  return wrapper;
 }
 
 function atualizarSidebar() {
@@ -387,12 +631,14 @@ function atualizarSidebar() {
   }
 
   if (countArchived === 0) {
-    archivedList.innerHTML = `<div style="padding: 40px 20px; text-align: center; color: var(--text-secondary);">Nenhuma conversa arquivada.<br><br>Passe o mouse sobre uma conversa e clique em <b>📦</b> ou no menu <b>▼ → Arquivar conversa</b>.</div>`;
+    archivedList.innerHTML = `<div style="padding: 40px 20px; text-align: center; color: var(--text-secondary);">Nenhuma conversa arquivada.<br><br>Deslize qualquer conversa para a esquerda <b>←</b> ou toque em <b>📦</b> para arquivar.</div>`;
     btnShowArchived.style.display = 'none';
   } else {
     btnShowArchived.style.display = 'flex';
     archivedCountText.textContent = countArchived;
   }
+
+  atualizarIndicadoresNavegacao();
 }
 
 function alternarArquivamento(chatId) {
@@ -404,6 +650,7 @@ function alternarArquivamento(chatId) {
   }
   salvarDados();
   atualizarSidebar();
+  mostrarAviso(chatsData[chatId].archived ? "Conversa arquivada" : "Conversa desarquivada", chatsData[chatId].name);
 }
 
 function alternarFixarConversa(chatId) {
@@ -420,13 +667,14 @@ function alternarNaoLida(chatId) {
   atualizarSidebar();
 }
 
-function excluirConversa(chatId) {
+async function excluirConversa(chatId) {
   fecharMenus();
   if (Object.keys(chatsData).length <= 1) {
-    alert("Mantenha pelo menos uma conversa ativa.");
+    mostrarAviso("Atenção", "Mantenha pelo menos uma conversa ativa.");
     return;
   }
-  if (!confirm(`Deseja excluir a conversa com ${chatsData[chatId].name}?`)) return;
+  const ok = await abrirDialogoConfirmacao("Excluir conversa", `Deseja apagar a conversa com ${chatsData[chatId].name}?`, "Excluir");
+  if (!ok) return;
   delete chatsData[chatId];
   if (activeChatId === chatId) {
     activeChatId = Object.keys(chatsData)[0];
@@ -451,7 +699,7 @@ function fecharModalNovoContato() {
   const modal = document.getElementById('new-contact-modal');
   if (!modal) return;
   modal.classList.remove('show');
-  setTimeout(() => modal.style.display = 'none', 300);
+  setTimeout(() => modal.style.display = 'none', 250);
 }
 
 function salvarNovoContato() {
@@ -459,7 +707,7 @@ function salvarNovoContato() {
   const fone = document.getElementById('new-contact-phone').value.trim() || '+55 11 98888-0000';
   const bio = document.getElementById('new-contact-bio').value.trim() || 'Disponível no CloneZap';
   if (!nome) {
-    alert('Digite o nome do contato!');
+    mostrarAviso('Campo obrigatório', 'Digite o nome do contato!');
     return;
   }
   const cores = ['#00a884', '#53bdeb', '#7f66ff', '#e542a3', '#f57c00', '#029d5b'];
@@ -480,8 +728,13 @@ function salvarNovoContato() {
   salvarDados();
   fecharModalNovoContato();
   abrirConversa(novoId);
+  if (window.innerWidth <= 768) {
+    document.getElementById('sidebar-wrapper').classList.add('hide-mobile');
+    history.pushState({ view: 'chat', chatId: novoId }, '');
+  }
 }
 
+/* RENDERIZAÇÃO DO CHAT + GESTOS DE MENSAGEM (SWIPE TO REPLY + LONG PRESS) */
 const chatWindow = document.getElementById('chat-window');
 function formatarSegundosParaTempo(seg) {
   if (isNaN(seg) || !isFinite(seg)) return "00:00";
@@ -530,6 +783,13 @@ function abrirConversa(chatId, highlightMsgId = null) {
   const emojisReacao = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
 
   chat.messages.filter(m => !m.deleted).forEach(msg => {
+    const row = document.createElement('div');
+    row.className = 'message-row';
+
+    const replyHint = document.createElement('div');
+    replyHint.className = 'swipe-reply-hint';
+    replyHint.innerHTML = '↩️';
+
     const divMsg = document.createElement('div');
     divMsg.classList.add('message', msg.type);
     if (msg.reaction) divMsg.classList.add('has-reaction');
@@ -643,6 +903,86 @@ function abrirConversa(chatId, highlightMsgId = null) {
       </div>
     `;
 
+    /* GESTOS NA MENSAGEM: SWIPE DIREITA -> RESPONDER | LONG PRESS -> BOTTOM SHEET */
+    let mStartX = 0, mStartY = 0, mDeltaX = 0, mAxis = null;
+    let longPressTimer = null, longPressFired = false, vibratedReply = false;
+
+    divMsg.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1 || e.target.closest('.audio-seek-slider')) return;
+      mStartX = e.touches[0].clientX;
+      mStartY = e.touches[0].clientY;
+      mDeltaX = 0;
+      mAxis = null;
+      longPressFired = false;
+      vibratedReply = false;
+      divMsg.style.transition = 'none';
+
+      if (!isSelectionMode) {
+        longPressTimer = setTimeout(() => {
+          longPressFired = true;
+          divMsg.classList.add('long-pressing');
+          vibrar(22);
+          abrirActionSheetMensagem(msg.id);
+          setTimeout(() => divMsg.classList.remove('long-pressing'), 220);
+        }, 420);
+      }
+    }, { passive: true });
+
+    divMsg.addEventListener('touchmove', (e) => {
+      if (e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - mStartX;
+      const dy = e.touches[0].clientY - mStartY;
+
+      if (Math.abs(dx) > 8 || Math.abs(dy) > 8) {
+        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+      }
+
+      if (isSelectionMode || mStartX < 28) return; // Borda esquerda reservada para Edge Back
+
+      if (!mAxis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+        mAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      }
+
+      if (mAxis === 'x' && dx > 0) {
+        e.stopPropagation();
+        mDeltaX = Math.min(82, dx * 0.85);
+        divMsg.style.transform = `translateX(${mDeltaX}px)`;
+        replyHint.style.opacity = Math.min(1, mDeltaX / 45);
+        replyHint.style.left = `${Math.min(14, mDeltaX - 36)}px`;
+        if (mDeltaX >= 48) {
+          replyHint.classList.add('ready');
+          if (!vibratedReply) {
+            vibrar(14);
+            vibratedReply = true;
+          }
+        } else {
+          replyHint.classList.remove('ready');
+        }
+      }
+    }, { passive: true });
+
+    divMsg.addEventListener('touchend', () => {
+      if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+      divMsg.style.transition = 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)';
+      divMsg.style.transform = 'translateX(0)';
+      replyHint.style.opacity = 0;
+      replyHint.classList.remove('ready');
+
+      if (mDeltaX >= 48 && !isSelectionMode) {
+        iniciarReply(msg.id);
+      }
+      mAxis = null;
+      mDeltaX = 0;
+    });
+
+    divMsg.addEventListener('contextmenu', (e) => {
+      if (!isSelectionMode) {
+        e.preventDefault();
+        vibrar(15);
+        abrirActionSheetMensagem(msg.id);
+      }
+    });
+
     divMsg.addEventListener('dblclick', (e) => {
       if (!isSelectionMode) {
         e.stopPropagation();
@@ -651,13 +991,22 @@ function abrirConversa(chatId, highlightMsgId = null) {
     });
 
     divMsg.addEventListener('click', (e) => {
+      if (longPressFired) {
+        e.preventDefault();
+        e.stopPropagation();
+        longPressFired = false;
+        return;
+      }
       if (isSelectionMode) {
         e.preventDefault();
         e.stopPropagation();
         toggleMensagemSelecionada(msg.id, divMsg);
       }
     });
-    chatWindow.appendChild(divMsg);
+
+    row.appendChild(replyHint);
+    row.appendChild(divMsg);
+    chatWindow.appendChild(row);
   });
 
   atualizarSidebar();
@@ -679,9 +1028,67 @@ function rolarParaMensagem(msgId) {
   el.classList.add('highlight-pulse');
 }
 
+/* BOTTOM SHEET NATIVO PARA AÇÕES DA MENSAGEM (LONG PRESS) */
+function abrirActionSheetMensagem(msgId) {
+  fecharMenus();
+  const msg = chatsData[activeChatId].messages.find(m => m.id === msgId);
+  if (!msg) return;
+
+  const backdrop = document.getElementById('msg-action-sheet-backdrop');
+  const reactionRow = document.getElementById('sheet-reaction-row');
+  const actionList = document.getElementById('sheet-action-list');
+  if (!backdrop || !reactionRow || !actionList) return;
+
+  const emojisReacao = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+  reactionRow.innerHTML = emojisReacao.map(em => `
+    <button class="sheet-reaction-btn" onclick="reagirMensagem(${msgId}, '${em}'); fecharActionSheetMensagem();">${em}</button>
+  `).join('');
+
+  const isText = !msg.isImage && !msg.isVideo && !msg.isAudio && !msg.isDoc && !msg.isLocation;
+  const isTextSent = msg.type === 'sent' && isText;
+
+  let actionsHTML = `
+    <div class="sheet-action-item" onclick="fecharActionSheetMensagem(); iniciarReply(${msgId});">↩️ <span>Responder</span></div>
+    <div class="sheet-action-item" onclick="fecharActionSheetMensagem(); alternarFavorita(${msgId});">${msg.starred ? '⭐ <span>Remover dos favoritos</span>' : '⭐ <span>Favoritar mensagem</span>'}</div>
+    <div class="sheet-action-item" onclick="fecharActionSheetMensagem(); abrirModalEncaminhar(${msgId});">↪️ <span>Encaminhar</span></div>
+  `;
+  if (isText) {
+    actionsHTML += `<div class="sheet-action-item" onclick="fecharActionSheetMensagem(); copiarTextoMensagem(${msgId});">📋 <span>Copiar texto</span></div>`;
+  }
+  if (isTextSent) {
+    actionsHTML += `<div class="sheet-action-item" onclick="fecharActionSheetMensagem(); iniciarEdicaoMensagem(${msgId});">✎ <span>Editar mensagem</span></div>`;
+  }
+  actionsHTML += `
+    <div class="sheet-action-item" onclick="fecharActionSheetMensagem(); entrarModoSelecao(${msgId});">☑️ <span>Selecionar várias</span></div>
+    <div class="sheet-action-item danger" onclick="fecharActionSheetMensagem(); solicitarApagarUm(${msgId});">🗑️ <span>Apagar mensagem</span></div>
+  `;
+  actionList.innerHTML = actionsHTML;
+
+  backdrop.style.display = 'flex';
+  setTimeout(() => backdrop.classList.add('show'), 10);
+}
+
+function fecharActionSheetMensagem() {
+  const backdrop = document.getElementById('msg-action-sheet-backdrop');
+  if (!backdrop) return;
+  backdrop.classList.remove('show');
+  setTimeout(() => { backdrop.style.display = 'none'; }, 220);
+}
+
+function copiarTextoMensagem(msgId) {
+  const msg = chatsData[activeChatId].messages.find(m => m.id === msgId);
+  if (!msg || !msg.text) return;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(msg.text).then(() => {
+      mostrarAviso("Copiado", "Mensagem copiada para a área de transferência.");
+    }).catch(() => {});
+  }
+}
+
 /* REAÇÕES, RESPOSTAS (REPLY), EDIÇÃO, FAVORITAS E ENCAMINHAMENTO */
 function reagirMensagem(msgId, emoji) {
   fecharMenus();
+  vibrar(10);
   const msg = chatsData[activeChatId].messages.find(m => m.id === msgId);
   if (!msg) return;
   msg.reaction = msg.reaction === emoji ? null : emoji;
@@ -739,6 +1146,7 @@ function cancelarReplyOuEdicao() {
 
 function alternarFavorita(msgId) {
   fecharMenus();
+  vibrar(10);
   const msg = chatsData[activeChatId].messages.find(m => m.id === msgId);
   if (!msg) return;
   msg.starred = !msg.starred;
@@ -747,6 +1155,7 @@ function alternarFavorita(msgId) {
 }
 
 function favoritarMensagensSelecionadas() {
+  vibrar(10);
   selectedMsgIds.forEach(id => {
     const msg = chatsData[activeChatId].messages.find(m => m.id === id);
     if (msg) msg.starred = !msg.starred;
@@ -786,7 +1195,8 @@ function abrirFavoritas() {
         fecharFavoritas();
         abrirConversa(cId, m.id);
         if (window.innerWidth <= 768) {
-          document.querySelector('.sidebar-wrapper').classList.add('hide-mobile');
+          document.getElementById('sidebar-wrapper').classList.add('hide-mobile');
+          history.pushState({ view: 'chat', chatId: cId }, '');
         }
       };
       list.appendChild(item);
@@ -794,9 +1204,10 @@ function abrirFavoritas() {
   }
 
   if (total === 0) {
-    list.innerHTML = `<div style="padding: 40px 20px; text-align: center; color: var(--text-secondary);">Nenhuma mensagem favorita ainda. Use o menu (▼) em qualquer mensagem para favoritar ⭐</div>`;
+    list.innerHTML = `<div style="padding: 40px 20px; text-align: center; color: var(--text-secondary);">Nenhuma mensagem favorita ainda. Segure qualquer mensagem para favoritar ⭐</div>`;
   }
   drawer.classList.add('open');
+  history.pushState({ drawer: 'starred' }, '');
 }
 
 function fecharFavoritas() {
@@ -835,7 +1246,7 @@ function fecharModalEncaminhar() {
   const modal = document.getElementById('forward-modal');
   if (!modal) return;
   modal.classList.remove('show');
-  setTimeout(() => modal.style.display = 'none', 300);
+  setTimeout(() => modal.style.display = 'none', 250);
 }
 
 function confirmarEncaminhamento(targetChatId) {
@@ -879,17 +1290,17 @@ function filtrarMensagensNoChat(termo) {
   const countEl = document.getElementById('chat-search-count');
   let encontrados = 0;
 
-  document.querySelectorAll('#chat-window .message').forEach(el => {
+  document.querySelectorAll('#chat-window .message-row').forEach(row => {
     if (!q) {
-      el.style.display = 'flex';
+      row.style.display = 'flex';
       return;
     }
-    const texto = el.innerText.toLowerCase();
+    const texto = row.innerText.toLowerCase();
     if (texto.includes(q)) {
-      el.style.display = 'flex';
+      row.style.display = 'flex';
       encontrados++;
     } else {
-      el.style.display = 'none';
+      row.style.display = 'none';
     }
   });
 
@@ -911,6 +1322,7 @@ function scrollToBottom() { chatWindow.scrollTo({ top: chatWindow.scrollHeight, 
 
 /* PLAYER DE ÁUDIO COM VELOCIDADE 1x / 1.5x / 2x */
 function alternarVelocidadeAudio(btn) {
+  vibrar(8);
   const player = btn.closest('.custom-audio-player');
   const audio = player.querySelector('.hidden-audio');
   const velocidades = [1, 1.5, 2];
@@ -1015,6 +1427,7 @@ function sairModoSelecao() {
 }
 
 function toggleMensagemSelecionada(id, elementoDOM) {
+  vibrar(8);
   if (selectedMsgIds.has(id)) {
     selectedMsgIds.delete(id);
     elementoDOM.classList.remove('selected');
@@ -1033,6 +1446,7 @@ function solicitarApagarUm(id) { fecharMenus(); processarExclusao([id]); }
 function apagarMensagensSelecionadas() { processarExclusao(Array.from(selectedMsgIds)); sairModoSelecao(); }
 
 function processarExclusao(arrayIds) {
+  vibrar(14);
   backupMensagensApagadas = [];
   arrayIds.forEach(id => {
     const msgIndex = chatsData[activeChatId].messages.findIndex(m => m.id === id);
@@ -1048,7 +1462,9 @@ function processarExclusao(arrayIds) {
   undoTimeout = setTimeout(() => {
     if (snackbar) snackbar.classList.remove('show');
     backupMensagensApagadas.forEach(backup => {
-      chatsData[backup.chatId].messages = chatsData[backup.chatId].messages.filter(m => !m.deleted);
+      if (chatsData[backup.chatId]) {
+        chatsData[backup.chatId].messages = chatsData[backup.chatId].messages.filter(m => !m.deleted);
+      }
     });
     salvarDados();
     backupMensagensApagadas = [];
@@ -1127,16 +1543,24 @@ function formatarHora() {
   return a.getHours().toString().padStart(2, '0') + ':' + a.getMinutes().toString().padStart(2, '0');
 }
 
+let lastTouchMicTs = 0;
+
+function atualizarBotaoAcaoPrincipal() {
+  if (!messageInput || !btnActionMain) return;
+  if (messageInput.value.trim() !== '') {
+    btnActionMain.innerHTML = SVG_SEND;
+    btnActionMain.onclick = sendMessage;
+  } else {
+    btnActionMain.innerHTML = SVG_MIC;
+    btnActionMain.onclick = (e) => {
+      if ((e && e.pointerType === 'touch') || Date.now() - lastTouchMicTs < 500) return;
+      iniciarGravacao(true);
+    };
+  }
+}
+
 if (messageInput && btnActionMain) {
-  messageInput.addEventListener('input', () => {
-    if (messageInput.value.trim() !== '') {
-      btnActionMain.innerHTML = SVG_SEND;
-      btnActionMain.onclick = sendMessage;
-    } else {
-      btnActionMain.innerHTML = SVG_MIC;
-      btnActionMain.onclick = iniciarGravacao;
-    }
-  });
+  messageInput.addEventListener('input', atualizarBotaoAcaoPrincipal);
   messageInput.addEventListener('keypress', (e) => { if (e.key === 'Enter') sendMessage(); });
 }
 
@@ -1150,6 +1574,7 @@ function processarEnvioMensagem(objMensagem) {
   salvarDados();
   abrirConversa(targetChatId);
   playSound('sent');
+  vibrar(8);
 
   setTimeout(() => {
     if (!chatsData[targetChatId]) return;
@@ -1224,7 +1649,7 @@ function gerarTextoAutoResposta(msg) {
     return "Com certeza! Pode contar comigo nessa 👍🚀";
   }
   const respostas = [
-    "Show de bola! Esse novo CloneZap ficou igualzinho ao oficial 🔥",
+    "Show de bola! Os gestos no celular ficaram super fluidos 🔥",
     "Perfeito, combinado então! ✅",
     "Caramba, muito legal isso! Me avisa qualquer novidade 🙌",
     "Recebido! Daqui a pouco te mando mais detalhes 😉"
@@ -1261,8 +1686,7 @@ function sendMessage() {
     audioDuration: 0
   });
   messageInput.value = '';
-  btnActionMain.innerHTML = SVG_MIC;
-  btnActionMain.onclick = iniciarGravacao;
+  atualizarBotaoAcaoPrincipal();
   if (emojiPicker) emojiPicker.classList.remove('show');
   if (attachMenu) attachMenu.classList.remove('show');
 }
@@ -1272,7 +1696,7 @@ if (fileInput) {
   fileInput.addEventListener('change', function (e) {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 2.5 * 1024 * 1024) { alert("Limite de 2.5 MB."); fileInput.value = ''; return; }
+    if (file.size > 2.5 * 1024 * 1024) { mostrarAviso("Arquivo grande", "Limite de 2.5 MB."); fileInput.value = ''; return; }
     const isVideoFile = file.type.startsWith('video/');
     const reader = new FileReader();
     reader.onload = function (evt) {
@@ -1299,7 +1723,7 @@ if (docInput) {
   docInput.addEventListener('change', function (e) {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) { alert("Limite de 3 MB para documentos."); docInput.value = ''; return; }
+    if (file.size > 3 * 1024 * 1024) { mostrarAviso("Arquivo grande", "Limite de 3 MB para documentos."); docInput.value = ''; return; }
     const tamanhoKB = Math.max(1, Math.round(file.size / 1024)) + ' KB';
     const reader = new FileReader();
     reader.onload = function (evt) {
@@ -1365,7 +1789,7 @@ function enviarLocalizacao() {
   }
 }
 
-/* CÂMERA */
+/* CÂMERA COM TROCA FRONTAL / TRASEIRA */
 const cameraModal = document.getElementById('camera-modal');
 const cameraStream = document.getElementById('camera-stream');
 const cameraCanvas = document.getElementById('camera-canvas');
@@ -1374,29 +1798,44 @@ const btnTakePhoto = document.getElementById('btn-take-photo');
 const btnRetakePhoto = document.getElementById('btn-retake-photo');
 const btnSendPhoto = document.getElementById('btn-send-photo');
 let streamAtual = null;
+let cameraFacingMode = 'environment';
+
+async function iniciarCameraModal() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    mostrarAviso("Câmera indisponível", "Abra o app via HTTPS ou localhost para permitir a câmera.");
+    return;
+  }
+  if (streamAtual) {
+    streamAtual.getTracks().forEach(t => t.stop());
+    streamAtual = null;
+  }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: cameraFacingMode } });
+    streamAtual = stream;
+    cameraStream.srcObject = stream;
+    cameraModal.style.display = 'flex';
+    setTimeout(() => cameraModal.classList.add('show'), 10);
+    cameraStream.style.display = 'block';
+    btnTakePhoto.style.display = 'block';
+    cameraPreview.style.display = 'none';
+    btnRetakePhoto.style.display = 'none';
+    btnSendPhoto.style.display = 'none';
+  } catch (err) {
+    mostrarAviso("Câmera", "Permita o acesso à câmera nas configurações do navegador.");
+  }
+}
+
+function alternarCameraFrontal() {
+  vibrar(10);
+  cameraFacingMode = cameraFacingMode === 'environment' ? 'user' : 'environment';
+  iniciarCameraModal();
+}
 
 const btnOpenCamera = document.getElementById('btn-open-camera');
 if (btnOpenCamera) {
-  btnOpenCamera.onclick = async () => {
+  btnOpenCamera.onclick = () => {
     if (attachMenu) attachMenu.classList.remove('show');
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      alert("Abra usando o Live Server (http://localhost) para permitir a câmera.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-      streamAtual = stream;
-      cameraStream.srcObject = stream;
-      cameraModal.style.display = 'flex';
-      setTimeout(() => cameraModal.classList.add('show'), 10);
-      cameraStream.style.display = 'block';
-      btnTakePhoto.style.display = 'block';
-      cameraPreview.style.display = 'none';
-      btnRetakePhoto.style.display = 'none';
-      btnSendPhoto.style.display = 'none';
-    } catch (err) {
-      alert("Acesso à câmera negado.");
-    }
+    iniciarCameraModal();
   };
 }
 
@@ -1410,11 +1849,12 @@ if (btnCloseCamera) {
         streamAtual.getTracks().forEach(track => track.stop());
         streamAtual = null;
       }
-    }, 300);
+    }, 250);
   };
 }
 if (btnTakePhoto) {
   btnTakePhoto.onclick = () => {
+    vibrar(18);
     cameraCanvas.width = cameraStream.videoWidth;
     cameraCanvas.height = cameraStream.videoHeight;
     cameraCanvas.getContext('2d').drawImage(cameraStream, 0, 0);
@@ -1453,10 +1893,11 @@ if (btnSendPhoto) {
   };
 }
 
-/* GRAVAÇÃO DE ÁUDIO */
+/* GRAVAÇÃO DE ÁUDIO COM GESTOS (SEGURAR E DESLIZAR ⬅ CANCELA / ⬆ TRAVA) */
 const recordingControls = document.getElementById('recording-controls');
 const recordingTime = document.getElementById('recording-time');
 const btnCancelMic = document.getElementById('btn-cancel-mic');
+const micLockPill = document.getElementById('mic-lock-pill');
 
 let mediaRecorder = null;
 let audioChunks = [];
@@ -1465,22 +1906,25 @@ let recSeconds = 0;
 let gravarParaEnviar = true;
 let isRequestingMic = false;
 let recStartTime = 0;
+let isMicLocked = false;
+let micHoldStartX = 0, micHoldStartY = 0, micHoldTime = 0, micTouchActive = false;
 
-async function iniciarGravacao() {
-  if (messageInput.value.trim() !== '' || isRequestingMic) return;
+async function iniciarGravacao(forceLocked = false) {
+  if ((messageInput && messageInput.value.trim() !== '') || isRequestingMic) return;
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    alert("Abra usando o Live Server para permitir o microfone.");
+    mostrarAviso("Microfone indisponível", "Use HTTPS ou localhost para gravar áudio.");
     return;
   }
 
   isRequestingMic = true;
   gravarParaEnviar = true;
+  isMicLocked = forceLocked;
 
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     isRequestingMic = false;
 
-    if (!gravarParaEnviar) {
+    if (!gravarParaEnviar || (!micTouchActive && !isMicLocked)) {
       stream.getTracks().forEach(t => t.stop());
       resetMicUI();
       return;
@@ -1491,6 +1935,7 @@ async function iniciarGravacao() {
     audioChunks = [];
     recSeconds = 0;
     recStartTime = Date.now();
+    vibrar(16);
 
     messageInput.style.display = 'none';
     if (btnAttachMenu) btnAttachMenu.style.display = 'none';
@@ -1500,6 +1945,7 @@ async function iniciarGravacao() {
     btnActionMain.innerHTML = SVG_SEND;
     if (recordingControls) recordingControls.classList.add('show');
     if (recordingTime) recordingTime.textContent = '00:00';
+    if (micLockPill && !isMicLocked) micLockPill.classList.add('show');
 
     recTimer = setInterval(() => {
       recSeconds++;
@@ -1514,7 +1960,7 @@ async function iniciarGravacao() {
       const finalDuration = (Date.now() - recStartTime) / 1000;
       resetMicUI();
 
-      if (gravarParaEnviar && audioChunks.length > 0) {
+      if (gravarParaEnviar && audioChunks.length > 0 && finalDuration > 0.35) {
         const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
         const reader = new FileReader();
         reader.onload = function (event) {
@@ -1546,13 +1992,78 @@ async function iniciarGravacao() {
   } catch (err) {
     isRequestingMic = false;
     resetMicUI();
-    alert("Permita o uso do microfone no navegador.");
+    mostrarAviso("Microfone", "Permita o uso do microfone no navegador.");
   }
+}
+
+if (btnActionMain) {
+  btnActionMain.addEventListener('touchstart', (e) => {
+    if (messageInput && messageInput.value.trim() !== '') return;
+    if (mediaRecorder && mediaRecorder.state === 'recording') return;
+    e.preventDefault();
+    lastTouchMicTs = Date.now();
+    micTouchActive = true;
+    micHoldStartX = e.touches[0].clientX;
+    micHoldStartY = e.touches[0].clientY;
+    micHoldTime = Date.now();
+    iniciarGravacao(false);
+  }, { passive: false });
+
+  btnActionMain.addEventListener('touchmove', (e) => {
+    if (!micTouchActive || isMicLocked) return;
+    const dx = e.touches[0].clientX - micHoldStartX;
+    const dy = e.touches[0].clientY - micHoldStartY;
+
+    if (dx < -10 && dx > -85) {
+      btnActionMain.style.transform = `translateX(${dx}px) scale(1.1)`;
+    }
+    if (dx <= -75) {
+      micTouchActive = false;
+      gravarParaEnviar = false;
+      vibrar([15, 30, 15]);
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        audioChunks = [];
+        mediaRecorder.stop();
+      } else {
+        resetMicUI();
+      }
+      return;
+    }
+
+    if (dy <= -60) {
+      isMicLocked = true;
+      vibrar(20);
+      if (micLockPill) micLockPill.classList.add('locked');
+      btnActionMain.style.transform = '';
+      setTimeout(() => { if (micLockPill) micLockPill.classList.remove('show', 'locked'); }, 450);
+    }
+  }, { passive: true });
+
+  btnActionMain.addEventListener('touchend', () => {
+    if (!micTouchActive) return;
+    lastTouchMicTs = Date.now();
+    micTouchActive = false;
+    btnActionMain.style.transform = '';
+    const heldMs = Date.now() - micHoldTime;
+
+    if (heldMs < 260) {
+      // Toque rápido: entra no modo travado mãos-livres
+      isMicLocked = true;
+      if (micLockPill) micLockPill.classList.remove('show', 'locked');
+      return;
+    }
+
+    if (!isMicLocked && mediaRecorder && mediaRecorder.state === 'recording') {
+      gravarParaEnviar = true;
+      mediaRecorder.stop();
+    }
+  });
 }
 
 if (btnCancelMic) {
   btnCancelMic.addEventListener('click', () => {
     gravarParaEnviar = false;
+    vibrar([12, 20, 12]);
     if (mediaRecorder && mediaRecorder.state === 'recording') {
       audioChunks = [];
       mediaRecorder.stop();
@@ -1563,27 +2074,31 @@ if (btnCancelMic) {
 }
 
 function resetMicUI() {
+  isMicLocked = false;
+  micTouchActive = false;
+  if (micLockPill) micLockPill.classList.remove('show', 'locked');
   if (messageInput) messageInput.style.display = 'block';
   if (btnAttachMenu) btnAttachMenu.style.display = 'flex';
   if (btnEmoji) btnEmoji.style.display = 'flex';
   const footerRight = document.querySelector('.footer-right');
   if (footerRight) footerRight.classList.remove('recording-mode');
   if (btnActionMain) {
+    btnActionMain.style.transform = '';
     btnActionMain.classList.remove('recording-active');
-    btnActionMain.innerHTML = SVG_MIC;
-    btnActionMain.onclick = iniciarGravacao;
+    atualizarBotaoAcaoPrincipal();
   }
   if (recordingControls) recordingControls.classList.remove('show');
 }
 
-/* CHAMADAS DE VOZ E VÍDEO */
+/* CHAMADAS DE VOZ E VÍDEO + HISTÓRICO */
 let callTimerInterval = null;
 let callRingInterval = null;
 let callSeconds = 0;
 let callVideoStream = null;
 let activeCallType = 'voice';
 
-async function iniciarChamada(tipo) {
+async function iniciarChamada(tipo, customChatId = null) {
+  if (customChatId && chatsData[customChatId]) activeChatId = customChatId;
   activeCallType = tipo;
   const chat = chatsData[activeChatId];
   const modal = document.getElementById('call-modal');
@@ -1593,6 +2108,7 @@ async function iniciarChamada(tipo) {
   const videoPreview = document.getElementById('call-video-preview');
 
   if (!modal) return;
+  vibrar(14);
   nameEl.textContent = chat.name;
   statusEl.textContent = tipo === 'video' ? 'Chamada de vídeo... Chamando' : 'Chamando...';
   avatarEl.style.backgroundColor = chat.color;
@@ -1632,16 +2148,19 @@ async function iniciarChamada(tipo) {
 }
 
 function alternarMudoChamada() {
+  vibrar(8);
   const btn = document.getElementById('btn-call-mute');
   if (btn) btn.classList.toggle('active');
 }
 
 function alternarVivaVoz() {
+  vibrar(8);
   const btn = document.getElementById('btn-call-speaker');
   if (btn) btn.classList.toggle('active');
 }
 
 function encerrarChamada() {
+  vibrar(12);
   const modal = document.getElementById('call-modal');
   if (callRingInterval) { clearInterval(callRingInterval); callRingInterval = null; }
   if (callTimerInterval) { clearInterval(callTimerInterval); callTimerInterval = null; }
@@ -1651,14 +2170,28 @@ function encerrarChamada() {
   }
   if (modal) {
     modal.classList.remove('show');
-    setTimeout(() => modal.style.display = 'none', 300);
+    setTimeout(() => modal.style.display = 'none', 250);
   }
+  const chat = chatsData[activeChatId];
   const icone = activeCallType === 'video' ? '📹' : '📞';
+  const durStr = callSeconds > 0 ? formatarSegundosParaTempo(callSeconds) : 'Cancelada';
   const textoDuracao = callSeconds > 0
-    ? `${icone} Chamada de ${activeCallType === 'video' ? 'vídeo' : 'voz'} (${formatarSegundosParaTempo(callSeconds)})`
+    ? `${icone} Chamada de ${activeCallType === 'video' ? 'vídeo' : 'voz'} (${durStr})`
     : `${icone} Chamada de ${activeCallType === 'video' ? 'vídeo' : 'voz'} cancelada`;
 
-  chatsData[activeChatId].messages.push({
+  callsHistory.unshift({
+    id: Date.now(),
+    chatId: activeChatId,
+    name: chat.name,
+    avatar: chat.avatar,
+    color: chat.color,
+    type: activeCallType,
+    direction: 'outgoing',
+    time: `Hoje, ${formatarHora()}`,
+    duration: durStr
+  });
+
+  chat.messages.push({
     id: Date.now(),
     text: textoDuracao,
     time: formatarHora(),
@@ -1668,15 +2201,71 @@ function encerrarChamada() {
   });
   salvarDados();
   abrirConversa(activeChatId);
+  renderizarListaChamadas();
 }
 
-/* STATUS / STORIES SEPARADOS POR CONTATO (IGUAL AO WHATSAPP) */
+/* GAVETA DE CHAMADAS RECENTES */
+const callsDrawer = document.getElementById('calls-drawer');
+function abrirGavetaChamadas(pushHist = true) {
+  if (!callsDrawer) return;
+  renderizarListaChamadas();
+  callsDrawer.classList.add('open');
+  if (pushHist) history.pushState({ drawer: 'calls' }, '');
+}
+function fecharGavetaChamadas() {
+  if (callsDrawer) callsDrawer.classList.remove('open');
+  if (activeMobileTab === 'calls') sincronizarAbaAtivaUI('chats');
+}
+function renderizarListaChamadas() {
+  const list = document.getElementById('calls-drawer-list');
+  if (!list) return;
+  list.innerHTML = '';
+  if (!callsHistory || callsHistory.length === 0) {
+    list.innerHTML = `<div style="padding: 40px 20px; text-align: center; color: var(--text-secondary);">Nenhuma chamada recente.<br><br>Toque em 📞 ou 📹 dentro de qualquer conversa para ligar.</div>`;
+    return;
+  }
+  callsHistory.forEach(c => {
+    const item = document.createElement('div');
+    item.className = 'chat-item';
+    let av = c.avatar || c.name.charAt(0);
+    if (av.length > 5) av = `<img src="${av}" style="width:100%; height:100%; object-fit:cover;">`;
+    const seta = c.direction === 'incoming' ? '↙️' : '↗️';
+    const iconeTipo = c.type === 'video' ? '📹' : '📞';
+    item.innerHTML = `
+      <div class="avatar" style="background-color: ${c.color || '#00a884'}">${av}</div>
+      <div class="chat-item-info">
+        <div class="chat-item-top">
+          <span class="chat-item-name">${c.name}</span>
+          <span class="chat-item-time">${c.duration}</span>
+        </div>
+        <div class="chat-item-bottom">
+          <span class="chat-item-last-msg">${seta} ${c.time}</span>
+        </div>
+      </div>
+      <button class="btn-icon" style="color: var(--primary-color); font-size: 19px;" onclick="event.stopPropagation(); iniciarChamada('${c.type}', '${c.chatId}')" title="Ligar novamente">${iconeTipo}</button>
+    `;
+    list.appendChild(item);
+  });
+}
+async function limparHistoricoChamadas() {
+  if (!callsHistory.length) return;
+  const ok = await abrirDialogoConfirmacao("Limpar chamadas", "Apagar todo o histórico de chamadas recentes?", "Limpar");
+  if (!ok) return;
+  callsHistory = [];
+  salvarDados();
+  renderizarListaChamadas();
+}
+
+/* STATUS / STORIES SEPARADOS POR CONTATO COM GESTOS (HOLD PAUSE, SWIPE DOWN, TAP NAV) */
 const statusDrawer = document.getElementById('status-drawer');
 const statusDrawerList = document.getElementById('status-drawer-list');
 const statusImageInput = document.getElementById('status-image-input');
 let activeStatusGroupIndex = 0;
 let activeStatusSlideIndex = 0;
 let statusTimer = null;
+let statusRemainingMs = 4600;
+let statusSlideStartTs = 0;
+let statusIsPaused = false;
 let currentStatusBgIndex = 0;
 const STATUS_BG_GRADIENTS = [
   "linear-gradient(135deg, #00a884, #005c4b)",
@@ -1686,14 +2275,16 @@ const STATUS_BG_GRADIENTS = [
   "linear-gradient(135deg, #e65100, #3e2723)"
 ];
 
-function abrirGavetaStatus() {
+function abrirGavetaStatus(pushHist = true) {
   if (!statusDrawer) return;
   renderizarListaStatus();
   statusDrawer.classList.add('open');
+  if (pushHist) history.pushState({ drawer: 'status' }, '');
 }
 
 function fecharGavetaStatus() {
   if (statusDrawer) statusDrawer.classList.remove('open');
+  if (activeMobileTab === 'status') sincronizarAbaAtivaUI('chats');
 }
 
 function renderizarListaStatus() {
@@ -1722,11 +2313,8 @@ function renderizarListaStatus() {
     </div>
   `;
   divMeuStatus.onclick = () => {
-    if (temMeuStatus) {
-      abrirStatusDeUsuario(meuGrupoIdx);
-    } else {
-      abrirModalCriarStatus();
-    }
+    if (temMeuStatus) abrirStatusDeUsuario(meuGrupoIdx);
+    else abrirModalCriarStatus();
   };
   statusDrawerList.appendChild(divMeuStatus);
 
@@ -1743,10 +2331,7 @@ function renderizarListaStatus() {
     titleRec.className = 'status-section-title';
     titleRec.textContent = 'Atualizações recentes';
     statusDrawerList.appendChild(titleRec);
-
-    recentes.forEach(({ grupo, idx }) => {
-      statusDrawerList.appendChild(criarItemContatoStatus(grupo, idx, false));
-    });
+    recentes.forEach(({ grupo, idx }) => statusDrawerList.appendChild(criarItemContatoStatus(grupo, idx, false)));
   }
 
   if (vistos.length > 0) {
@@ -1754,11 +2339,10 @@ function renderizarListaStatus() {
     titleVis.className = 'status-section-title';
     titleVis.textContent = 'Atualizações vistas';
     statusDrawerList.appendChild(titleVis);
-
-    vistos.forEach(({ grupo, idx }) => {
-      statusDrawerList.appendChild(criarItemContatoStatus(grupo, idx, true));
-    });
+    vistos.forEach(({ grupo, idx }) => statusDrawerList.appendChild(criarItemContatoStatus(grupo, idx, true)));
   }
+
+  atualizarIndicadoresNavegacao();
 }
 
 function criarItemContatoStatus(grupo, idx, isSeen) {
@@ -1788,16 +2372,24 @@ function criarItemContatoStatus(grupo, idx, isSeen) {
 
 function abrirStatusDeUsuario(groupIdx) {
   const modal = document.getElementById('status-modal');
+  const card = document.getElementById('status-viewer-card');
   if (!modal || !statusList[groupIdx]) return;
+  if (card) { card.style.transform = ''; card.style.opacity = ''; }
   activeStatusGroupIndex = groupIdx;
   activeStatusSlideIndex = 0;
   modal.style.display = 'flex';
   setTimeout(() => modal.classList.add('show'), 10);
+  history.pushState({ modal: 'status' }, '');
   mostrarStatusAtual();
 }
 
 function mostrarStatusAtual() {
   if (statusTimer) clearTimeout(statusTimer);
+  statusIsPaused = false;
+  statusRemainingMs = 4600;
+  const pausedBadge = document.getElementById('status-paused-badge');
+  if (pausedBadge) pausedBadge.style.display = 'none';
+
   const grupo = statusList[activeStatusGroupIndex];
   if (!grupo || !grupo.items || !grupo.items[activeStatusSlideIndex]) {
     fecharModalStatus();
@@ -1842,15 +2434,49 @@ function mostrarStatusAtual() {
     renderizarListaStatus();
   }
 
+  statusSlideStartTs = Date.now();
   setTimeout(() => {
     const fill = document.getElementById(`status-fill-${activeStatusSlideIndex}`);
-    if (fill) {
-      fill.style.transition = 'width 4.5s linear';
+    if (fill && !statusIsPaused) {
+      fill.style.transition = `width ${statusRemainingMs}ms linear`;
       fill.style.width = '100%';
     }
-  }, 40);
+  }, 30);
 
-  statusTimer = setTimeout(() => proximoStatus(), 4600);
+  statusTimer = setTimeout(() => proximoStatus(), statusRemainingMs);
+}
+
+function pausarStatus() {
+  if (statusIsPaused) return;
+  statusIsPaused = true;
+  if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
+  const elapsed = Date.now() - statusSlideStartTs;
+  statusRemainingMs = Math.max(200, statusRemainingMs - elapsed);
+
+  const fill = document.getElementById(`status-fill-${activeStatusSlideIndex}`);
+  if (fill) {
+    const pct = Math.min(100, ((4600 - statusRemainingMs) / 4600) * 100);
+    fill.style.transition = 'none';
+    fill.style.width = pct + '%';
+  }
+  const pausedBadge = document.getElementById('status-paused-badge');
+  if (pausedBadge) pausedBadge.style.display = 'inline-block';
+}
+
+function retomarStatus() {
+  if (!statusIsPaused) return;
+  statusIsPaused = false;
+  const pausedBadge = document.getElementById('status-paused-badge');
+  if (pausedBadge) pausedBadge.style.display = 'none';
+
+  statusSlideStartTs = Date.now();
+  const fill = document.getElementById(`status-fill-${activeStatusSlideIndex}`);
+  if (fill) {
+    void fill.offsetWidth;
+    fill.style.transition = `width ${statusRemainingMs}ms linear`;
+    fill.style.width = '100%';
+  }
+  statusTimer = setTimeout(() => proximoStatus(), statusRemainingMs);
 }
 
 function proximoStatus(e) {
@@ -1859,6 +2485,10 @@ function proximoStatus(e) {
   if (!grupo) { fecharModalStatus(); return; }
   if (activeStatusSlideIndex < grupo.items.length - 1) {
     activeStatusSlideIndex++;
+    mostrarStatusAtual();
+  } else if (activeStatusGroupIndex < statusList.length - 1 && statusList[activeStatusGroupIndex + 1].items.length > 0) {
+    activeStatusGroupIndex++;
+    activeStatusSlideIndex = 0;
     mostrarStatusAtual();
   } else {
     fecharModalStatus();
@@ -1870,9 +2500,83 @@ function statusAnterior(e) {
   if (activeStatusSlideIndex > 0) {
     activeStatusSlideIndex--;
     mostrarStatusAtual();
+  } else if (activeStatusGroupIndex > 0) {
+    activeStatusGroupIndex--;
+    activeStatusSlideIndex = Math.max(0, statusList[activeStatusGroupIndex].items.length - 1);
+    mostrarStatusAtual();
   } else {
     mostrarStatusAtual();
   }
+}
+
+/* GESTOS TOUCH DO VISUALIZADOR DE STATUS (TAP ESQ/DIR, HOLD PAUSA, SWIPE BAIXO FECHA) */
+const statusGestureArea = document.getElementById('status-gesture-area');
+const statusViewerCard = document.getElementById('status-viewer-card');
+if (statusGestureArea && statusViewerCard) {
+  let stStartX = 0, stStartY = 0, stStartTime = 0, stDeltaX = 0, stDeltaY = 0, stHoldTimer = null, stHeld = false;
+
+  statusGestureArea.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    stStartX = e.touches[0].clientX;
+    stStartY = e.touches[0].clientY;
+    stDeltaX = 0;
+    stDeltaY = 0;
+    stStartTime = Date.now();
+    stHeld = false;
+    statusViewerCard.style.transition = 'none';
+    stHoldTimer = setTimeout(() => {
+      stHeld = true;
+      pausarStatus();
+    }, 180);
+  }, { passive: true });
+
+  statusGestureArea.addEventListener('touchmove', (e) => {
+    const dx = e.touches[0].clientX - stStartX;
+    const dy = e.touches[0].clientY - stStartY;
+    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+      if (stHoldTimer) { clearTimeout(stHoldTimer); stHoldTimer = null; }
+    }
+    stDeltaX = dx;
+    stDeltaY = dy;
+    if (dy > 15 && Math.abs(dy) > Math.abs(dx)) {
+      pausarStatus();
+      statusViewerCard.style.transform = `translateY(${dy}px) scale(${Math.max(0.88, 1 - dy / 1000)})`;
+      statusViewerCard.style.opacity = Math.max(0.4, 1 - dy / 400);
+    }
+  }, { passive: true });
+
+  statusGestureArea.addEventListener('touchend', (e) => {
+    if (stHoldTimer) { clearTimeout(stHoldTimer); stHoldTimer = null; }
+    statusViewerCard.style.transition = 'transform 0.22s ease, opacity 0.22s ease';
+
+    if (stDeltaY > 95) {
+      fecharModalStatus();
+      return;
+    }
+
+    statusViewerCard.style.transform = '';
+    statusViewerCard.style.opacity = '';
+
+    if (stHeld) {
+      retomarStatus();
+      return;
+    }
+
+    if (Math.abs(stDeltaX) > 55 && Math.abs(stDeltaX) > Math.abs(stDeltaY)) {
+      if (stDeltaX < 0) proximoStatus();
+      else statusAnterior();
+      return;
+    }
+
+    if (Date.now() - stStartTime < 220 && Math.abs(stDeltaX) < 15 && Math.abs(stDeltaY) < 15) {
+      const rect = statusGestureArea.getBoundingClientRect();
+      const tapX = e.changedTouches[0].clientX - rect.left;
+      if (tapX < rect.width * 0.32) statusAnterior();
+      else proximoStatus();
+    } else if (statusIsPaused) {
+      retomarStatus();
+    }
+  });
 }
 
 function excluirSlideStatusAtual() {
@@ -1909,10 +2613,11 @@ function fecharModalCriarStatus() {
   const modal = document.getElementById('create-status-modal');
   if (!modal) return;
   modal.classList.remove('show');
-  setTimeout(() => modal.style.display = 'none', 300);
+  setTimeout(() => modal.style.display = 'none', 250);
 }
 
 function alternarCorNovoStatus() {
+  vibrar(8);
   currentStatusBgIndex = (currentStatusBgIndex + 1) % STATUS_BG_GRADIENTS.length;
   const box = document.getElementById('create-status-box');
   if (box) box.style.background = STATUS_BG_GRADIENTS[currentStatusBgIndex];
@@ -1941,7 +2646,7 @@ function publicarStatusTexto() {
   const textarea = document.getElementById('new-status-textarea');
   const texto = textarea ? textarea.value.trim() : '';
   if (!texto) {
-    alert('Digite uma mensagem para o seu Status!');
+    mostrarAviso('Status', 'Digite uma mensagem para o seu Status!');
     return;
   }
   adicionarSlideAoMeuStatus({
@@ -1952,13 +2657,14 @@ function publicarStatusTexto() {
     isImage: false
   });
   fecharModalCriarStatus();
+  mostrarAviso("Status publicado", "Seu status já está visível!");
 }
 
 if (statusImageInput) {
   statusImageInput.addEventListener('change', function (e) {
     const file = e.target.files[0];
     if (!file) return;
-    if (file.size > 2.5 * 1024 * 1024) { alert("Limite de 2.5 MB."); this.value = ''; return; }
+    if (file.size > 2.5 * 1024 * 1024) { mostrarAviso("Arquivo grande", "Limite de 2.5 MB."); this.value = ''; return; }
     const reader = new FileReader();
     reader.onload = function (evt) {
       adicionarSlideAoMeuStatus({
@@ -1968,6 +2674,7 @@ if (statusImageInput) {
         text: evt.target.result,
         isImage: true
       });
+      mostrarAviso("Status publicado", "Sua foto foi adicionada ao Status!");
     };
     reader.readAsDataURL(file);
     this.value = '';
@@ -2000,10 +2707,11 @@ function responderStatus(e) {
 
 function fecharModalStatus() {
   if (statusTimer) { clearTimeout(statusTimer); statusTimer = null; }
+  statusIsPaused = false;
   const modal = document.getElementById('status-modal');
   if (modal) {
     modal.classList.remove('show');
-    setTimeout(() => modal.style.display = 'none', 300);
+    setTimeout(() => { modal.style.display = 'none'; }, 220);
   }
 }
 
@@ -2013,9 +2721,22 @@ const contactDrawer = document.getElementById('contact-profile-drawer');
 const archivedDrawer = document.getElementById('archived-drawer');
 const starredDrawer = document.getElementById('starred-drawer');
 
-function abrirMeuPerfil() { if (myProfileDrawer) myProfileDrawer.classList.add('open'); }
-function fecharMeuPerfil() { if (myProfileDrawer) myProfileDrawer.classList.remove('open'); }
-function abrirArquivadas() { if (archivedDrawer) archivedDrawer.classList.add('open'); }
+function abrirMeuPerfil(pushHist = true) {
+  if (myProfileDrawer) {
+    myProfileDrawer.classList.add('open');
+    if (pushHist) history.pushState({ drawer: 'profile' }, '');
+  }
+}
+function fecharMeuPerfil() {
+  if (myProfileDrawer) myProfileDrawer.classList.remove('open');
+  if (activeMobileTab === 'profile') sincronizarAbaAtivaUI('chats');
+}
+function abrirArquivadas(pushHist = true) {
+  if (archivedDrawer) {
+    archivedDrawer.classList.add('open');
+    if (pushHist) history.pushState({ drawer: 'archived' }, '');
+  }
+}
 function fecharArquivadas() { if (archivedDrawer) archivedDrawer.classList.remove('open'); }
 
 function abrirPerfilContato() {
@@ -2058,22 +2779,28 @@ function abrirPerfilContato() {
     }
   }
 
-  if (contactDrawer) contactDrawer.classList.add('open');
+  if (contactDrawer) {
+    contactDrawer.classList.add('open');
+    history.pushState({ drawer: 'contact' }, '');
+  }
 }
 
 function fecharPerfilContato() { if (contactDrawer) contactDrawer.classList.remove('open'); }
 
-function limparConversaAtual() {
-  if (!confirm(`Limpar todas as mensagens da conversa com ${chatsData[activeChatId].name}?`)) return;
+async function limparConversaAtual() {
+  const ok = await abrirDialogoConfirmacao("Limpar conversa", `Apagar todas as mensagens com ${chatsData[activeChatId].name}?`, "Limpar");
+  if (!ok) return;
   chatsData[activeChatId].messages = [];
   salvarDados();
   fecharPerfilContato();
   abrirConversa(activeChatId);
 }
 
+/* VISUALIZADOR DE MÍDIA COM PINCH-TO-ZOOM, DOUBLE TAP E SWIPE DOWN */
 const mediaModal = document.getElementById("media-modal");
 const modalBody = document.getElementById("modal-body");
 let currentZoom = 1;
+
 function abrirModalMedia(src, type) {
   if (isSelectionMode) return;
   currentZoom = 1;
@@ -2085,20 +2812,77 @@ function abrirModalMedia(src, type) {
   if (mediaModal) {
     mediaModal.style.display = "flex";
     setTimeout(() => mediaModal.classList.add("show"), 10);
+    history.pushState({ modal: 'media' }, '');
   }
 }
+
 function fecharModal() {
   if (mediaModal) {
     mediaModal.classList.remove("show");
-    setTimeout(() => { mediaModal.style.display = "none"; modalBody.innerHTML = ''; }, 300);
+    setTimeout(() => { mediaModal.style.display = "none"; modalBody.innerHTML = ''; }, 240);
   }
 }
-function zoomIn() { currentZoom += 0.2; const content = document.getElementById('modal-media-content'); if (content) content.style.transform = `scale(${currentZoom})`; }
-function zoomOut() { currentZoom = Math.max(0.5, currentZoom - 0.2); const content = document.getElementById('modal-media-content'); if (content) content.style.transform = `scale(${currentZoom})`; }
+function zoomIn() { currentZoom = Math.min(4, currentZoom + 0.3); const content = document.getElementById('modal-media-content'); if (content) content.style.transform = `scale(${currentZoom})`; }
+function zoomOut() { currentZoom = Math.max(0.6, currentZoom - 0.3); const content = document.getElementById('modal-media-content'); if (content) content.style.transform = `scale(${currentZoom})`; }
 if (mediaModal) mediaModal.addEventListener('click', (e) => { if (e.target === mediaModal || e.target === modalBody) fecharModal(); });
 
-function showNotification(name, message, chatIdParam = null) {
-  try { playSound('received'); } catch (e) {}
+if (modalBody) {
+  let pinchStartDist = 0, pinchStartZoom = 1, lastTapTime = 0, mdStartY = 0, mdDeltaY = 0;
+
+  modalBody.addEventListener('touchstart', (e) => {
+    const content = document.getElementById('modal-media-content');
+    if (!content) return;
+    if (e.touches.length === 2) {
+      pinchStartDist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      pinchStartZoom = currentZoom;
+    } else if (e.touches.length === 1) {
+      mdStartY = e.touches[0].clientY;
+      mdDeltaY = 0;
+      const now = Date.now();
+      if (now - lastTapTime < 280) {
+        currentZoom = currentZoom > 1.1 ? 1 : 2.2;
+        content.style.transform = `scale(${currentZoom})`;
+      }
+      lastTapTime = now;
+    }
+  }, { passive: true });
+
+  modalBody.addEventListener('touchmove', (e) => {
+    const content = document.getElementById('modal-media-content');
+    if (!content) return;
+    if (e.touches.length === 2 && pinchStartDist > 0) {
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      currentZoom = Math.max(0.8, Math.min(4, pinchStartZoom * (dist / pinchStartDist)));
+      content.style.transform = `scale(${currentZoom})`;
+    } else if (e.touches.length === 1 && currentZoom <= 1.05) {
+      mdDeltaY = e.touches[0].clientY - mdStartY;
+      if (mdDeltaY > 10) {
+        content.style.transform = `translateY(${mdDeltaY}px) scale(${Math.max(0.85, 1 - mdDeltaY / 1000)})`;
+      }
+    }
+  }, { passive: true });
+
+  modalBody.addEventListener('touchend', () => {
+    const content = document.getElementById('modal-media-content');
+    if (!content) return;
+    if (currentZoom <= 1.05 && mdDeltaY > 95) {
+      fecharModal();
+    } else if (currentZoom <= 1.05) {
+      content.style.transform = `scale(${currentZoom})`;
+    }
+    pinchStartDist = 0;
+  });
+}
+
+/* NOTIFICAÇÕES */
+function showNotification(name, message, chatIdParam = null, silent = false) {
+  if (!silent) { try { playSound('received'); } catch (e) {} }
   const container = document.getElementById('toast-container');
   const toast = document.createElement('div');
   toast.classList.add('toast');
@@ -2110,15 +2894,15 @@ function showNotification(name, message, chatIdParam = null) {
       sairModoSelecao();
       abrirConversa(chatIdParam);
       if (window.innerWidth <= 768) {
-        document.querySelector('.sidebar-wrapper').classList.add('hide-mobile');
+        document.getElementById('sidebar-wrapper').classList.add('hide-mobile');
       }
     }
   };
   if (container) container.appendChild(toast);
   setTimeout(() => toast.classList.add('show'), 10);
-  setTimeout(() => { if (container && container.contains(toast)) toast.onclick(); }, 4000);
+  setTimeout(() => { if (container && container.contains(toast)) toast.onclick(); }, 3500);
 
-  if ("Notification" in window && Notification.permission === "granted" && document.hidden) {
+  if (!silent && "Notification" in window && Notification.permission === "granted" && document.hidden) {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.ready.then(reg => {
         reg.showNotification(name, {
@@ -2136,7 +2920,7 @@ function showNotification(name, message, chatIdParam = null) {
           sairModoSelecao();
           abrirConversa(chatIdParam);
           if (window.innerWidth <= 768) {
-            document.querySelector('.sidebar-wrapper').classList.add('hide-mobile');
+            document.getElementById('sidebar-wrapper').classList.add('hide-mobile');
           }
         }
         sysNotif.close();
@@ -2159,7 +2943,7 @@ if (btnSimular) {
     setTimeout(() => {
       chatsData[targetId].isTyping = false;
       chatsData[targetId].archived = false;
-      const textoSimulado = "Essa simulação ficou muito real! Experimenta dar dois cliques nesta mensagem para responder 😉";
+      const textoSimulado = "Essa simulação ficou muito real! Deslize esta mensagem para a direita para responder 😉";
       chatsData[targetId].messages.push({
         id: Date.now(),
         text: textoSimulado,
@@ -2178,16 +2962,207 @@ if (btnSimular) {
       if (activeChatId === targetId) abrirConversa(activeChatId);
       else atualizarSidebar();
       showNotification(chatsData[targetId].name, textoSimulado, targetId);
-    }, 2000);
+    }, 1800);
   });
+}
+
+/* GESTOS GLOBAIS DO CELULAR: EDGE SWIPE VOLTAR, SWIPE EM GAVETAS E PULL-TO-REFRESH */
+function configurarGestosGlobaisMobile() {
+  const sidebarWrapper = document.getElementById('sidebar-wrapper');
+  const chatArea = document.getElementById('chat-area');
+  const edgeIndicator = document.getElementById('edge-back-indicator');
+
+  // 1. Edge Swipe na tela do chat para voltar para lista de conversas
+  if (chatArea && sidebarWrapper) {
+    let eStartX = 0, eStartY = 0, eDeltaX = 0, isEdgeSwiping = false;
+
+    chatArea.addEventListener('touchstart', (e) => {
+      if (window.innerWidth > 768 || e.touches.length !== 1) return;
+      if (!sidebarWrapper.classList.contains('hide-mobile')) return;
+      if (contactDrawer && contactDrawer.classList.contains('open')) return;
+
+      eStartX = e.touches[0].clientX;
+      eStartY = e.touches[0].clientY;
+      eDeltaX = 0;
+      isEdgeSwiping = eStartX <= 32;
+      if (isEdgeSwiping) {
+        sidebarWrapper.style.transition = 'none';
+      }
+    }, { passive: true });
+
+    chatArea.addEventListener('touchmove', (e) => {
+      if (!isEdgeSwiping) return;
+      const dx = e.touches[0].clientX - eStartX;
+      const dy = e.touches[0].clientY - eStartY;
+      if (Math.abs(dy) > Math.abs(dx) && dx < 18) {
+        isEdgeSwiping = false;
+        sidebarWrapper.style.transition = '';
+        sidebarWrapper.style.transform = '';
+        return;
+      }
+      if (dx > 0) {
+        eDeltaX = dx;
+        const pct = Math.min(100, (dx / window.innerWidth) * 100);
+        sidebarWrapper.style.transform = `translateX(${-100 + pct}%)`;
+        if (edgeIndicator) {
+          edgeIndicator.style.opacity = Math.min(1, dx / 80);
+          edgeIndicator.style.left = `${Math.min(18, -42 + dx * 0.7)}px`;
+        }
+      }
+    }, { passive: true });
+
+    chatArea.addEventListener('touchend', () => {
+      if (!isEdgeSwiping) return;
+      isEdgeSwiping = false;
+      sidebarWrapper.style.transition = '';
+      sidebarWrapper.style.transform = '';
+      if (edgeIndicator) {
+        edgeIndicator.style.opacity = 0;
+        edgeIndicator.style.left = '-48px';
+      }
+      if (eDeltaX > 75) {
+        vibrar(10);
+        voltarParaLista();
+      }
+    });
+  }
+
+  // 2. Swipe para fechar todas as gavetas laterais (esquerda e direita)
+  const leftDrawers = [myProfileDrawer, statusDrawer, callsDrawer, archivedDrawer, starredDrawer];
+  leftDrawers.forEach(drw => {
+    if (!drw) return;
+    let dStartX = 0, dStartY = 0, dDeltaX = 0, dAxis = null;
+    drw.addEventListener('touchstart', (e) => {
+      if (!drw.classList.contains('open') || e.touches.length !== 1) return;
+      dStartX = e.touches[0].clientX;
+      dStartY = e.touches[0].clientY;
+      dDeltaX = 0;
+      dAxis = null;
+      drw.style.transition = 'none';
+    }, { passive: true });
+
+    drw.addEventListener('touchmove', (e) => {
+      if (!drw.classList.contains('open')) return;
+      const dx = e.touches[0].clientX - dStartX;
+      const dy = e.touches[0].clientY - dStartY;
+      if (!dAxis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+        dAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      }
+      if (dAxis === 'x' && dx < 0) {
+        dDeltaX = dx;
+        drw.style.transform = `translateX(${dx}px)`;
+      }
+    }, { passive: true });
+
+    drw.addEventListener('touchend', () => {
+      drw.style.transition = '';
+      drw.style.transform = '';
+      if (dDeltaX < -85) {
+        vibrar(8);
+        drw.classList.remove('open');
+        if (drw === statusDrawer || drw === callsDrawer || drw === myProfileDrawer) {
+          selecionarAbaMobile('chats');
+        }
+      }
+    });
+  });
+
+  if (contactDrawer) {
+    let cStartX = 0, cStartY = 0, cDeltaX = 0, cAxis = null;
+    contactDrawer.addEventListener('touchstart', (e) => {
+      if (!contactDrawer.classList.contains('open') || e.touches.length !== 1) return;
+      cStartX = e.touches[0].clientX;
+      cStartY = e.touches[0].clientY;
+      cDeltaX = 0;
+      cAxis = null;
+      contactDrawer.style.transition = 'none';
+    }, { passive: true });
+
+    contactDrawer.addEventListener('touchmove', (e) => {
+      if (!contactDrawer.classList.contains('open')) return;
+      const dx = e.touches[0].clientX - cStartX;
+      const dy = e.touches[0].clientY - cStartY;
+      if (!cAxis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+        cAxis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+      }
+      if (cAxis === 'x' && dx > 0) {
+        cDeltaX = dx;
+        contactDrawer.style.transform = `translateX(${dx}px)`;
+      }
+    }, { passive: true });
+
+    contactDrawer.addEventListener('touchend', () => {
+      contactDrawer.style.transition = '';
+      contactDrawer.style.transform = '';
+      if (cDeltaX > 85) {
+        vibrar(8);
+        fecharPerfilContato();
+      }
+    });
+  }
+
+  // 3. Pull-to-refresh na lista de conversas
+  const sidebarList = document.getElementById('sidebar-list');
+  const pullIndicator = document.getElementById('pull-refresh-indicator');
+  const pullIcon = document.getElementById('pull-refresh-icon');
+  const pullText = document.getElementById('pull-refresh-text');
+
+  if (sidebarList && pullIndicator) {
+    let pStartY = 0, pPull = 0, isPulling = false;
+    sidebarList.addEventListener('touchstart', (e) => {
+      if (sidebarList.scrollTop <= 0 && e.touches.length === 1) {
+        pStartY = e.touches[0].clientY;
+        isPulling = true;
+        pPull = 0;
+      }
+    }, { passive: true });
+
+    sidebarList.addEventListener('touchmove', (e) => {
+      if (!isPulling || sidebarList.scrollTop > 0) { isPulling = false; return; }
+      const dy = e.touches[0].clientY - pStartY;
+      if (dy > 8) {
+        pPull = Math.min(68, dy * 0.5);
+        pullIndicator.style.height = `${pPull}px`;
+        if (pPull >= 46) {
+          pullIcon.textContent = '↻';
+          pullText.textContent = 'Solte para atualizar';
+        } else {
+          pullIcon.textContent = '↓';
+          pullText.textContent = 'Puxe para atualizar';
+        }
+      }
+    }, { passive: true });
+
+    sidebarList.addEventListener('touchend', () => {
+      if (!isPulling) return;
+      isPulling = false;
+      if (pPull >= 46) {
+        vibrar(12);
+        pullIndicator.classList.add('refreshing');
+        pullText.textContent = 'Atualizando conversas...';
+        setTimeout(() => {
+          atualizarSidebar();
+          pullIndicator.classList.remove('refreshing');
+          pullIndicator.style.height = '0';
+        }, 650);
+      } else {
+        pullIndicator.style.height = '0';
+      }
+    });
+  }
 }
 
 function voltarParaLista(e) {
   if (e) e.stopPropagation();
-  document.querySelector('.sidebar-wrapper').classList.remove('hide-mobile');
+  const sw = document.getElementById('sidebar-wrapper');
+  if (sw) sw.classList.remove('hide-mobile');
 }
 
+/* BOTÃO VOLTAR DO CELULAR (ANDROID / NAVEGADOR) */
 window.addEventListener('popstate', () => {
+  const sheetBackdrop = document.getElementById('msg-action-sheet-backdrop');
+  if (sheetBackdrop && sheetBackdrop.classList.contains('show')) { fecharActionSheetMensagem(); return; }
+
   const statusModalEl = document.getElementById('status-modal');
   const createStatusModalEl = document.getElementById('create-status-modal');
   if (statusModalEl && statusModalEl.classList.contains('show')) { fecharModalStatus(); return; }
@@ -2197,10 +3172,12 @@ window.addEventListener('popstate', () => {
   if (contactDrawer && contactDrawer.classList.contains('open')) { fecharPerfilContato(); return; }
   if (myProfileDrawer && myProfileDrawer.classList.contains('open')) { fecharMeuPerfil(); return; }
   if (statusDrawer && statusDrawer.classList.contains('open')) { fecharGavetaStatus(); return; }
+  if (callsDrawer && callsDrawer.classList.contains('open')) { fecharGavetaChamadas(); return; }
   if (archivedDrawer && archivedDrawer.classList.contains('open')) { fecharArquivadas(); return; }
   if (starredDrawer && starredDrawer.classList.contains('open')) { fecharFavoritas(); return; }
   if (isSelectionMode) { sairModoSelecao(); return; }
-  const sidebarWrapper = document.querySelector('.sidebar-wrapper');
+
+  const sidebarWrapper = document.getElementById('sidebar-wrapper');
   if (window.innerWidth <= 768 && sidebarWrapper && sidebarWrapper.classList.contains('hide-mobile')) {
     sidebarWrapper.classList.remove('hide-mobile');
   }
@@ -2209,7 +3186,7 @@ window.addEventListener('popstate', () => {
 window.addEventListener('resize', () => {
   const btnBack = document.getElementById('btn-back-mobile');
   if (window.innerWidth > 768) {
-    document.querySelector('.sidebar-wrapper').classList.remove('hide-mobile');
+    document.getElementById('sidebar-wrapper').classList.remove('hide-mobile');
     if (btnBack) btnBack.style.display = 'none';
   } else {
     if (btnBack) btnBack.style.display = 'block';
@@ -2231,7 +3208,7 @@ if ('serviceWorker' in navigator) {
       sairModoSelecao();
       abrirConversa(event.data.chatId);
       if (window.innerWidth <= 768) {
-        document.querySelector('.sidebar-wrapper').classList.add('hide-mobile');
+        document.getElementById('sidebar-wrapper').classList.add('hide-mobile');
       }
     }
   });
@@ -2274,12 +3251,12 @@ async function confirmarInstalacaoNativa() {
 function fecharModalInstalar() {
   if (installModal) {
     installModal.classList.remove('show');
-    setTimeout(() => { installModal.style.display = 'none'; }, 300);
+    setTimeout(() => { installModal.style.display = 'none'; }, 250);
   }
 }
 
-if (btnActionMain) btnActionMain.onclick = iniciarGravacao;
-
+atualizarBotaoAcaoPrincipal();
 carregarDados();
 atualizarMeuPerfilUI();
 abrirConversa(activeChatId);
+configurarGestosGlobaisMobile();

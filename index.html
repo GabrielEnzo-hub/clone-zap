@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="theme-color" content="#202c33" id="meta-theme-color">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,9 +17,23 @@
 </head>
 <body class="theme-dark">
 
+  <!-- SPLASH SCREEN ESTILO APP NATIVO -->
+  <div id="app-splash" class="app-splash">
+    <div class="splash-logo-wrap">
+      <img src="icon.svg" alt="CloneZap" class="splash-logo">
+    </div>
+    <div class="splash-footer">
+      <span class="splash-from">from</span>
+      <span class="splash-brand">CloneZap Mobile</span>
+    </div>
+  </div>
+
   <!-- CÂMERA MODAL -->
   <div id="camera-modal" class="modal">
-    <div class="camera-toolbar"><button class="btn-icon" id="btn-close-camera">✖</button></div>
+    <div class="camera-toolbar">
+      <button class="btn-icon" id="btn-close-camera" style="color: #fff; font-size: 20px;">✖</button>
+      <button class="btn-icon" id="btn-switch-camera" onclick="alternarCameraFrontal()" style="color: #fff; font-size: 20px;" title="Inverter câmera">🔄</button>
+    </div>
     <div class="camera-body">
       <video id="camera-stream" autoplay playsinline></video>
       <canvas id="camera-canvas" style="display: none;"></canvas>
@@ -27,14 +41,19 @@
     </div>
     <div class="camera-controls">
       <button id="btn-take-photo" class="camera-shutter"></button>
-      <button id="btn-retake-photo" class="btn-icon" style="display: none;" title="Tirar outra">🔄</button>
-      <button id="btn-send-photo" class="btn-send" style="display: none; width: 50px; height: 50px; border-radius: 50%;"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M1.101 21.757L23.8 12.028 1.101 2.3l.011 7.912 13.623 1.816-13.623 1.817-.011 7.912z"></path></svg></button>
+      <button id="btn-retake-photo" class="btn-icon" style="display: none; color: #fff; font-size: 26px;" title="Tirar outra">🔄</button>
+      <button id="btn-send-photo" class="btn-send" style="display: none; width: 54px; height: 54px; border-radius: 50%;"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M1.101 21.757L23.8 12.028 1.101 2.3l.011 7.912 13.623 1.816-13.623 1.817-.011 7.912z"></path></svg></button>
     </div>
   </div>
 
-  <!-- VISUALIZADOR DE MÍDIA -->
+  <!-- VISUALIZADOR DE MÍDIA (COM PINCH ZOOM E SWIPE DOWN) -->
   <div id="media-modal" class="modal">
-    <div class="modal-toolbar"><button class="btn-icon" onclick="zoomIn()">➕</button><button class="btn-icon" onclick="zoomOut()">➖</button><div style="width: 20px;"></div><button class="btn-icon close-modal" onclick="fecharModal()">✖</button></div>
+    <div class="modal-toolbar">
+      <button class="btn-icon" onclick="zoomIn()" style="color:#fff;">➕</button>
+      <button class="btn-icon" onclick="zoomOut()" style="color:#fff;">➖</button>
+      <div style="width: 14px;"></div>
+      <button class="btn-icon close-modal" onclick="fecharModal()" style="color:#fff;">✖</button>
+    </div>
     <div class="modal-body" id="modal-body"></div>
   </div>
 
@@ -100,11 +119,11 @@
     </div>
   </div>
 
-  <!-- MODAL DE STATUS / STORIES (VISUALIZADOR POR CONTATO) -->
+  <!-- MODAL DE STATUS / STORIES (VISUALIZADOR POR CONTATO COM GESTOS) -->
   <div id="status-modal" class="modal">
-    <div class="status-viewer fade-in-content">
+    <div class="status-viewer fade-in-content" id="status-viewer-card">
       <div class="status-progress-container" id="status-progress-container"></div>
-      <div class="status-header">
+      <div class="status-header" id="status-header-bar">
         <div style="display: flex; align-items: center; gap: 10px;">
           <button class="btn-icon" style="color: #fff; padding: 4px;" onclick="fecharModalStatus()">⬅</button>
           <div class="avatar" id="status-user-avatar">M</div>
@@ -113,14 +132,15 @@
             <div id="status-user-time" style="color: rgba(255,255,255,0.7); font-size: 12px;">Hoje às 14:20</div>
           </div>
         </div>
-        <div style="display: flex; gap: 6px;">
+        <div style="display: flex; gap: 6px; align-items: center;">
+          <span id="status-paused-badge" class="status-paused-badge" style="display: none;">⏸ Pausado</span>
           <button id="btn-delete-my-status" class="btn-icon" style="color: #ff6b6b; display: none;" onclick="excluirSlideStatusAtual()" title="Apagar este status">🗑️</button>
           <button class="btn-icon" style="color: #fff;" onclick="fecharModalStatus()">✖</button>
         </div>
       </div>
-      <div class="status-body-wrapper">
+      <div class="status-body-wrapper" id="status-gesture-area">
         <button class="status-nav-btn left" onclick="statusAnterior(event)" title="Anterior">‹</button>
-        <div class="status-body" id="status-body" onclick="proximoStatus()"></div>
+        <div class="status-body" id="status-body"></div>
         <button class="status-nav-btn right" onclick="proximoStatus(event)" title="Próximo">›</button>
       </div>
       <div class="status-footer" id="status-reply-footer">
@@ -169,14 +189,35 @@
     </div>
   </div>
 
+  <!-- DIALOG NATIVO DE CONFIRMAÇÃO (SUBSTITUI CONFIRM DO NAVEGADOR) -->
+  <div id="custom-confirm-modal" class="modal">
+    <div class="theme-box fade-in-content" style="width: 88%; max-width: 340px; text-align: left;">
+      <h3 id="confirm-modal-title" style="color: var(--text-primary); font-size: 17px; margin-bottom: 8px; font-weight: 600;">Confirmar ação</h3>
+      <p id="confirm-modal-text" style="color: var(--text-secondary); font-size: 14px; line-height: 1.5; margin-bottom: 20px;">Tem certeza?</p>
+      <div style="display: flex; justify-content: flex-end; gap: 10px;">
+        <button class="btn-dialog-cancel" onclick="fecharDialogoConfirmacao(false)">Cancelar</button>
+        <button id="btn-confirm-ok" class="btn-dialog-ok" onclick="fecharDialogoConfirmacao(true)">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BOTTOM SHEET NATIVO DE AÇÕES DA MENSAGEM (LONG PRESS) -->
+  <div id="msg-action-sheet-backdrop" class="bottom-sheet-backdrop" onclick="fecharActionSheetMensagem()">
+    <div id="msg-action-sheet" class="bottom-sheet" onclick="event.stopPropagation()">
+      <div class="bottom-sheet-handle"></div>
+      <div id="sheet-reaction-row" class="sheet-reaction-row"></div>
+      <div id="sheet-action-list" class="sheet-action-list"></div>
+    </div>
+  </div>
+
   <div id="toast-container"></div>
   <div id="undo-snackbar" class="snackbar">Mensagem apagada. <button id="btn-undo">Desfazer</button></div>
 
-  <div class="app-container">
-    <div class="sidebar-wrapper">
+  <div class="app-container" id="app-container">
+    <div class="sidebar-wrapper" id="sidebar-wrapper">
       <!-- GAVETA: MEU PERFIL -->
       <div id="my-profile-drawer" class="drawer left-drawer">
-        <header class="drawer-header"><button class="btn-icon" onclick="fecharMeuPerfil()">⬅</button><h2>Perfil</h2></header>
+        <header class="drawer-header"><button class="btn-icon" onclick="fecharMeuPerfil()">⬅</button><h2>Perfil e Ajustes</h2></header>
         <div class="drawer-body">
           <div class="profile-big-avatar-container">
             <div class="profile-big-avatar" id="my-profile-avatar">Eu</div>
@@ -201,6 +242,16 @@
               <input type="checkbox" id="toggle-auto-reply" checked onchange="alternarAutoReply(this.checked)" style="width: 20px; height: 20px; accent-color: var(--primary-color); cursor: pointer;">
             </div>
           </div>
+          <div class="profile-info-block" style="border-bottom: none;">
+            <label>Dica de Gestos 📱</label>
+            <p style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
+              • <b>Deslize a mensagem p/ direita:</b> responder<br>
+              • <b>Segure na mensagem:</b> reações e opções<br>
+              • <b>Deslize uma conversa:</b> arquivar / marcar lida<br>
+              • <b>Borda esquerda do chat:</b> voltar para lista<br>
+              • <b>Segure no microfone:</b> gravar, deslize ⬅ cancela, ⬆ trava
+            </p>
+          </div>
         </div>
       </div>
 
@@ -220,6 +271,18 @@
         <div class="chat-list" id="status-drawer-list"></div>
       </div>
 
+      <!-- GAVETA: CHAMADAS RECENTES -->
+      <div id="calls-drawer" class="drawer left-drawer">
+        <header class="drawer-header" style="justify-content: space-between; align-items: flex-end;">
+          <div style="display: flex; align-items: center; gap: 15px;">
+            <button class="btn-icon" onclick="fecharGavetaChamadas()">⬅</button>
+            <h2>Chamadas</h2>
+          </div>
+          <button class="btn-icon" onclick="limparHistoricoChamadas()" title="Limpar histórico">🗑️</button>
+        </header>
+        <div class="chat-list" id="calls-drawer-list"></div>
+      </div>
+
       <!-- GAVETA: ARQUIVADAS -->
       <div id="archived-drawer" class="drawer left-drawer">
         <header class="drawer-header"><button class="btn-icon" onclick="fecharArquivadas()">⬅</button><h2>Arquivadas</h2></header>
@@ -234,11 +297,14 @@
 
       <aside class="sidebar">
         <header class="header">
-          <div class="avatar" id="sidebar-my-avatar" style="cursor: pointer;" onclick="abrirMeuPerfil()" title="Meu Perfil">Eu</div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <div class="avatar" id="sidebar-my-avatar" style="cursor: pointer;" onclick="abrirMeuPerfil()" title="Meu Perfil">Eu</div>
+            <span class="app-brand-title">CloneZap</span>
+          </div>
           <div style="display: flex; gap: 4px; align-items: center;">
             <button id="btn-install-pwa" class="btn-install-pill" onclick="clicarInstalarApp()" title="Instalar aplicativo">📲 Instalar</button>
-            <button class="btn-icon" onclick="abrirGavetaStatus()" title="Status / Stories">⭕</button>
-            <button class="btn-icon" onclick="abrirModalNovoContato()" title="Nova conversa">➕</button>
+            <button class="btn-icon desktop-only-btn" onclick="abrirGavetaStatus()" title="Status / Stories">⭕</button>
+            <button class="btn-icon desktop-only-btn" onclick="abrirGavetaChamadas()" title="Chamadas recentes">📞</button>
             <button class="btn-icon" onclick="abrirFavoritas()" title="Mensagens favoritas">⭐</button>
             <button class="btn-icon" onclick="abrirModalTema()" title="Temas">🎨</button>
             <button id="btn-simular-externa" class="btn-icon" title="Simular mensagem recebida">🔔</button>
@@ -249,7 +315,7 @@
         <div class="sidebar-search-container">
           <div class="search-input-wrapper">
             <span class="search-icon">🔍</span>
-            <input type="text" id="sidebar-search-input" placeholder="Pesquisar ou começar uma nova conversa" oninput="atualizarSidebar()">
+            <input type="text" id="sidebar-search-input" placeholder="Pergunte ou pesquise conversas" oninput="atualizarSidebar()">
             <button id="btn-clear-search" class="btn-clear-search" style="display: none;" onclick="limparBuscaSidebar()">✖</button>
           </div>
           <div class="sidebar-filter-chips">
@@ -260,16 +326,48 @@
           </div>
         </div>
 
+        <!-- PULL TO REFRESH INDICATOR -->
+        <div id="pull-refresh-indicator" class="pull-refresh-indicator">
+          <span id="pull-refresh-icon">↓</span>
+          <span id="pull-refresh-text">Puxe para atualizar</span>
+        </div>
+
         <div id="btn-show-archived" class="archived-header-btn" onclick="abrirArquivadas()" style="display: none;"><span>📦 Arquivadas</span><span id="archived-count" class="archived-count">0</span></div>
         <div class="chat-list" id="sidebar-list"></div>
+
+        <!-- BOTÃO FLUTUANTE (FAB) ESTILO MOBILE -->
+        <button id="mobile-fab" class="mobile-fab" onclick="acaoFabMobile()" title="Nova conversa">💬</button>
+
+        <!-- BARRA DE NAVEGAÇÃO INFERIOR (ESTILO APP MOBILE) -->
+        <nav class="mobile-bottom-nav" id="mobile-bottom-nav">
+          <button class="bottom-nav-item active" data-tab="chats" onclick="selecionarAbaMobile('chats')">
+            <span class="bottom-nav-icon">💬<span id="nav-unread-dot" class="nav-badge" style="display: none;">0</span></span>
+            <span class="bottom-nav-label">Conversas</span>
+          </button>
+          <button class="bottom-nav-item" data-tab="status" onclick="selecionarAbaMobile('status')">
+            <span class="bottom-nav-icon">⭕<span id="nav-status-dot" class="nav-dot" style="display: none;"></span></span>
+            <span class="bottom-nav-label">Atualizações</span>
+          </button>
+          <button class="bottom-nav-item" data-tab="calls" onclick="selecionarAbaMobile('calls')">
+            <span class="bottom-nav-icon">📞</span>
+            <span class="bottom-nav-label">Chamadas</span>
+          </button>
+          <button class="bottom-nav-item" data-tab="profile" onclick="selecionarAbaMobile('profile')">
+            <span class="bottom-nav-icon">⚙️</span>
+            <span class="bottom-nav-label">Ajustes</span>
+          </button>
+        </nav>
       </aside>
     </div>
 
-    <main class="chat-area">
+    <main class="chat-area" id="chat-area">
+      <!-- INDICADOR DE EDGE SWIPE VOLTAR -->
+      <div id="edge-back-indicator" class="edge-back-indicator">⬅</div>
+
       <!-- CABEÇALHO DO CHAT -->
       <header class="header" id="chat-header">
         <div class="chat-header-info" style="cursor: pointer; flex: 1;" onclick="abrirPerfilContato()">
-          <button id="btn-back-mobile" class="btn-icon" style="display:none; margin-right: 5px;" onclick="voltarParaLista(event)">
+          <button id="btn-back-mobile" class="btn-icon" style="display:none; margin-right: 2px;" onclick="voltarParaLista(event)">
             <svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"></path></svg>
           </button>
           <div class="avatar" id="header-avatar"></div>
@@ -313,6 +411,9 @@
         <button class="btn-icon" onclick="cancelarReplyOuEdicao()">✖</button>
       </div>
 
+      <!-- CADEADO FLUTUANTE AO ARRASTAR MICROFONE PARA CIMA -->
+      <div id="mic-lock-pill" class="mic-lock-pill">🔒</div>
+
       <footer class="chat-footer">
         <div id="emoji-picker" class="emoji-picker"></div>
         <div id="attach-menu" class="attach-menu">
@@ -323,8 +424,8 @@
         </div>
 
         <div class="footer-left">
-          <button id="btn-attach-menu" class="btn-icon" title="Anexar"><svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M12 20.664a9.163 9.163 0 0 1-6.521-2.702.977.977 0 0 1 1.381-1.381 7.21 7.21 0 0 0 10.28 0 .978.978 0 0 1 1.381 1.381A9.164 9.164 0 0 1 12 20.664zM4.146 13.348a.976.976 0 0 1-.977-.977 8.814 8.814 0 0 1 17.628 0 .977.977 0 0 1-1.954 0 6.86 6.86 0 0 0-13.72 0 .976.976 0 0 1-.977.977zM12 15a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-4.047a1.047 1.047 0 1 0 0 2.094 1.047 1.047 0 0 0 0-2.094z"></path></svg></button>
-          <button id="btn-emoji" class="btn-icon" title="Emojis"><svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M9.153 11.603c.795 0 1.439-.879 1.439-1.962s-.644-1.962-1.439-1.962-1.439.879-1.439 1.962.644 1.962 1.439 1.962zm-3.204 1.362c-.026-.307-.131 5.218 6.063 5.551 6.066-.25 6.066-5.551 6.066-5.551-6.078 1.416-12.129 0-12.129 0zm11.3631.135h-.002c0 .001.002-.001.002 0zm-2.463-3.46c.795 0 1.439-.879 1.439-1.962s-.644-1.962-1.439-1.962-1.439.879-1.439 1.962.644 1.962 1.439 1.962zM12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zM12 20.5c-4.687 0-8.5-3.813-8.5-8.5s3.813-8.5 8.5-8.5 8.5 3.813 8.5 8.5-3.813 8.5-8.5 8.5z"></path></svg></button>
+          <button id="btn-attach-menu" class="btn-icon" title="Anexar"><svg viewBox="0 0 24 24" width="25" height="25"><path fill="currentColor" d="M12 20.664a9.163 9.163 0 0 1-6.521-2.702.977.977 0 0 1 1.381-1.381 7.21 7.21 0 0 0 10.28 0 .978.978 0 0 1 1.381 1.381A9.164 9.164 0 0 1 12 20.664zM4.146 13.348a.976.976 0 0 1-.977-.977 8.814 8.814 0 0 1 17.628 0 .977.977 0 0 1-1.954 0 6.86 6.86 0 0 0-13.72 0 .976.976 0 0 1-.977.977zM12 15a3 3 0 1 1 0-6 3 3 0 0 1 0 6zm0-4.047a1.047 1.047 0 1 0 0 2.094 1.047 1.047 0 0 0 0-2.094z"></path></svg></button>
+          <button id="btn-emoji" class="btn-icon" title="Emojis"><svg viewBox="0 0 24 24" width="25" height="25"><path fill="currentColor" d="M9.153 11.603c.795 0 1.439-.879 1.439-1.962s-.644-1.962-1.439-1.962-1.439.879-1.439 1.962.644 1.962 1.439 1.962zm-3.204 1.362c-.026-.307-.131 5.218 6.063 5.551 6.066-.25 6.066-5.551 6.066-5.551-6.078 1.416-12.129 0-12.129 0zm11.3631.135h-.002c0 .001.002-.001.002 0zm-2.463-3.46c.795 0 1.439-.879 1.439-1.962s-.644-1.962-1.439-1.962-1.439.879-1.439 1.962.644 1.962 1.439 1.962zM12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zM12 20.5c-4.687 0-8.5-3.813-8.5-8.5s3.813-8.5 8.5-8.5 8.5 3.813 8.5 8.5-3.813 8.5-8.5 8.5z"></path></svg></button>
           <input type="file" id="file-input" accept="image/*, video/*" style="display: none;">
           <input type="file" id="doc-input" accept="*/*" style="display: none;">
         </div>
@@ -333,10 +434,11 @@
         
         <div class="footer-right">
           <div id="recording-controls">
-             <button id="btn-cancel-mic" class="btn-icon" style="color: #f15c6d;"><svg viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M19.8 5.8l-1.6-1.6-6.2 6.2-6.2-6.2-1.6 1.6 6.2 6.2-6.2 6.2 1.6 1.6 6.2-6.2 6.2 6.2 1.6-1.6-6.2-6.2 6.2-6.2z"></path></svg></button>
+             <button id="btn-cancel-mic" class="btn-icon" style="color: #f15c6d;"><svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M19.8 5.8l-1.6-1.6-6.2 6.2-6.2-6.2-1.6 1.6 6.2 6.2-6.2 6.2 1.6 1.6 6.2-6.2 6.2 6.2 1.6-1.6-6.2-6.2 6.2-6.2z"></path></svg></button>
+             <span id="slide-cancel-hint" class="slide-cancel-hint">‹ Deslize p/ cancelar</span>
              <div style="display: flex; align-items: center; gap: 8px;"><div class="red-dot"></div><span id="recording-time" class="recording-timer">00:00</span></div>
           </div>
-          <button id="btn-action-main" class="btn-icon"><svg id="svg-mic" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M11.999 14.942c2.001 0 3.531-1.53 3.531-3.531V4.35c0-2.001-1.53-3.531-3.531-3.531S8.469 2.349 8.469 4.35v7.061c0 2.001 1.53 3.531 3.53 3.531zm6.238-3.53c0 3.531-2.942 6.002-6.237 6.002s-6.237-2.471-6.237-6.002H3.761c0 4.001 3.178 7.297 7.061 7.885v3.884h2.354v-3.884c3.884-.588 7.061-3.884 7.061-7.885h-2.002z"></path></svg></button>
+          <button id="btn-action-main" class="btn-icon" title="Segure para gravar áudio"><svg id="svg-mic" viewBox="0 0 24 24" width="24" height="24"><path fill="currentColor" d="M11.999 14.942c2.001 0 3.531-1.53 3.531-3.531V4.35c0-2.001-1.53-3.531-3.531-3.531S8.469 2.349 8.469 4.35v7.061c0 2.001 1.53 3.531 3.53 3.531zm6.238-3.53c0 3.531-2.942 6.002-6.237 6.002s-6.237-2.471-6.237-6.002H3.761c0 4.001 3.178 7.297 7.061 7.885v3.884h2.354v-3.884c3.884-.588 7.061-3.884 7.061-7.885h-2.002z"></path></svg></button>
         </div>
       </footer>
 
