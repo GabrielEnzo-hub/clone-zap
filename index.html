@@ -242,6 +242,18 @@
               <input type="checkbox" id="toggle-auto-reply" checked onchange="alternarAutoReply(this.checked)" style="width: 20px; height: 20px; accent-color: var(--primary-color); cursor: pointer;">
             </div>
           </div>
+          <div class="profile-info-block">
+            <label>Notificações na Barra do Sistema 🔔</label>
+            <div class="editable-row" style="margin-bottom: 10px;">
+              <span style="font-size: 14px; color: var(--text-secondary);">Mostrar fora do app (barra de notificações)</span>
+              <input type="checkbox" id="toggle-system-notif" checked onchange="alternarNotifSistema(this.checked)" style="width: 20px; height: 20px; accent-color: var(--primary-color); cursor: pointer;">
+            </div>
+            <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px;">
+              <span id="notif-permission-status" style="font-size: 12.5px; color: var(--text-secondary);">Status: verificando...</span>
+              <button class="btn-dialog-ok" style="padding: 6px 12px; font-size: 12.5px;" onclick="solicitarPermissaoNotificacao(true)">Permitir</button>
+            </div>
+            <button class="btn-archive-outline" onclick="testarNotificacaoForaDoApp()">🔔 Testar na barra de notificações (em 5s)</button>
+          </div>
           <div class="profile-info-block" style="border-bottom: none;">
             <label>Dica de Gestos 📱</label>
             <p style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">

@@ -1,9 +1,5 @@
 console.log("🚀 CLONEZAP: VERSÃO MOBILE GESTURES (PWA App Completo)");
 
-if ("Notification" in window && Notification.permission !== "granted" && Notification.permission !== "denied") {
-  Notification.requestPermission();
-}
-
 const SVG_MIC = `<svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M11.999 14.942c2.001 0 3.531-1.53 3.531-3.531V4.35c0-2.001-1.53-3.531-3.531-3.531S8.469 2.349 8.469 4.35v7.061c0 2.001 1.53 3.531 3.53 3.531zm6.238-3.53c0 3.531-2.942 6.002-6.237 6.002s-6.237-2.471-6.237-6.002H3.761c0 4.001 3.178 7.297 7.061 7.885v3.884h2.354v-3.884c3.884-.588 7.061-3.884 7.061-7.885h-2.002z"></path></svg>`;
 const SVG_SEND = `<svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M1.101 21.757L23.8 12.028 1.101 2.3l.011 7.912 13.623 1.816-13.623 1.817-.011 7.912z"></path></svg>`;
 const SVG_SINGLE_TICK = `<svg viewBox="0 0 16 15" width="16" height="15"><path fill="currentColor" d="M10.91 3.316l-.478-.372a.365.365 0 0 0-.51.063L4.566 9.879a.32.32 0 0 1-.484.033L1.891 7.769a.366.366 0 0 0-.515.006l-.423.433a.364.364 0 0 0 .006.514l3.258 3.185c.143.14.361.125.484-.033l6.272-8.048a.365.365 0 0 0-.063-.51z"></path></svg>`;
@@ -152,8 +148,11 @@ function carregarDados() {
   }
 
   if (myProfile.autoReply === undefined) myProfile.autoReply = true;
+  if (myProfile.systemNotif === undefined) myProfile.systemNotif = true;
   const toggleAuto = document.getElementById('toggle-auto-reply');
   if (toggleAuto) toggleAuto.checked = !!myProfile.autoReply;
+  const toggleSysNotif = document.getElementById('toggle-system-notif');
+  if (toggleSysNotif) toggleSysNotif.checked = myProfile.systemNotif !== false;
 
   if (!statusList || statusList.length === 0 || !Array.isArray(statusList[0].items)) {
     statusList = obterStatusPadrao();
@@ -163,6 +162,7 @@ function carregarDados() {
   }
   salvarDados();
   mudarTema(myProfile.theme || 'dark');
+  atualizarStatusPermissaoNotif();
 }
 
 function obterStatusPadrao() {
@@ -221,6 +221,111 @@ function salvarDados() {
 function alternarAutoReply(val) {
   myProfile.autoReply = val;
   salvarDados();
+}
+
+function alternarNotifSistema(val) {
+  myProfile.systemNotif = val;
+  salvarDados();
+  if (val) solicitarPermissaoNotificacao(false);
+}
+
+function atualizarStatusPermissaoNotif() {
+  const statusEl = document.getElementById('notif-permission-status');
+  if (!statusEl) return;
+  if (!("Notification" in window)) {
+    statusEl.textContent = "Status: navegador sem suporte";
+    return;
+  }
+  if (Notification.permission === "granted") {
+    statusEl.textContent = "Status: Ativadas ✔";
+    statusEl.style.color = "var(--primary-color)";
+  } else if (Notification.permission === "denied") {
+    statusEl.textContent = "Status: Bloqueadas nas configs";
+    statusEl.style.color = "#f15c6d";
+  } else {
+    statusEl.textContent = "Status: Aguardando permissão";
+    statusEl.style.color = "var(--text-secondary)";
+  }
+}
+
+async function solicitarPermissaoNotificacao(mostrarFeedback = true) {
+  if (!("Notification" in window)) {
+    if (mostrarFeedback) mostrarAviso("Notificações", "Este navegador não suporta notificações do sistema.");
+    return false;
+  }
+  if (Notification.permission === "granted") {
+    atualizarStatusPermissaoNotif();
+    if (mostrarFeedback) mostrarAviso("Notificações ✔", "As notificações na barra do sistema já estão ativas!");
+    return true;
+  }
+  if (Notification.permission === "denied") {
+    atualizarStatusPermissaoNotif();
+    if (mostrarFeedback) mostrarAviso("Permissão bloqueada", "Libere as notificações nas configurações do site no seu navegador/celular.");
+    return false;
+  }
+  try {
+    const res = await Notification.requestPermission();
+    atualizarStatusPermissaoNotif();
+    if (res === "granted" && mostrarFeedback) {
+      mostrarAviso("Notificações ativadas ✔", "Agora as mensagens aparecerão também na barra do sistema!");
+    }
+    return res === "granted";
+  } catch (e) {
+    return false;
+  }
+}
+
+async function testarNotificacaoForaDoApp() {
+  const ok = await solicitarPermissaoNotificacao(false);
+  if (!ok) {
+    mostrarAviso("Permissão necessária", "Autorize as notificações para receber na barra do celular/PC.");
+    return;
+  }
+  myProfile.systemNotif = true;
+  const toggleSysNotif = document.getElementById('toggle-system-notif');
+  if (toggleSysNotif) toggleSysNotif.checked = true;
+  salvarDados();
+
+  const targetId = chatsData["chat_maria"] ? "chat_maria" : Object.keys(chatsData)[0];
+  const contato = chatsData[targetId];
+  const msgTeste = "Nova mensagem recebida fora do app! Toque para abrir a conversa 🔔";
+
+  mostrarAviso("Teste agendado (5s)", "Minimize o app ou troque de tela — chegará na barra de notificações!");
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.ready.then((reg) => {
+      if (reg.active) {
+        reg.active.postMessage({
+          type: 'SCHEDULE_NOTIFICATION',
+          delayMs: 5000,
+          title: contato.name,
+          body: msgTeste,
+          chatId: targetId
+        });
+      }
+    }).catch(() => {});
+  }
+
+  setTimeout(() => {
+    contato.archived = false;
+    contato.messages.push({
+      id: Date.now(),
+      text: msgTeste,
+      time: formatarHora(),
+      type: 'received',
+      isImage: false,
+      isVideo: false,
+      isAudio: false,
+      deleted: false,
+      audioDuration: 0
+    });
+    if (activeChatId !== targetId || document.hidden) {
+      contato.unread = (contato.unread || 0) + 1;
+    }
+    salvarDados();
+    if (activeChatId === targetId) abrirConversa(activeChatId);
+    else atualizarSidebar();
+  }, 5000);
 }
 
 function abrirModalTema() {
@@ -356,6 +461,13 @@ function atualizarIndicadoresNavegacao() {
   const statusDot = document.getElementById('nav-status-dot');
   if (statusDot) {
     statusDot.style.display = temStatusNovo ? 'block' : 'none';
+  }
+
+  if ('setAppBadge' in navigator) {
+    try {
+      if (totalNaoLidas > 0) navigator.setAppBadge(totalNaoLidas);
+      else navigator.clearAppBadge();
+    } catch (e) {}
   }
 }
 
@@ -2880,8 +2992,51 @@ if (modalBody) {
   });
 }
 
-/* NOTIFICAÇÕES */
-function showNotification(name, message, chatIdParam = null, silent = false) {
+/* NOTIFICAÇÕES (TOAST WEB/APP + BARRA DE NOTIFICAÇÕES DO SISTEMA) */
+function enviarNotificacaoSistema(name, message, chatIdParam = null) {
+  if (myProfile.systemNotif === false) return;
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.ready.then(reg => {
+      if (reg.active) {
+        reg.active.postMessage({
+          type: 'SHOW_SYSTEM_NOTIFICATION',
+          title: name,
+          body: message,
+          chatId: chatIdParam
+        });
+      } else {
+        reg.showNotification(name, {
+          body: message,
+          icon: './icon-192.png',
+          badge: './icon-192.png',
+          tag: chatIdParam ? `clonezap-chat-${chatIdParam}` : 'clonezap-geral',
+          renotify: true,
+          vibrate: [150, 70, 150],
+          data: { chatId: chatIdParam }
+        });
+      }
+    }).catch(() => {});
+  } else {
+    try {
+      const sysNotif = new Notification(name, { body: message, icon: './icon-192.png' });
+      sysNotif.onclick = () => {
+        window.focus();
+        if (chatIdParam && chatsData[chatIdParam]) {
+          sairModoSelecao();
+          abrirConversa(chatIdParam);
+          if (window.innerWidth <= 768) {
+            document.getElementById('sidebar-wrapper').classList.add('hide-mobile');
+          }
+        }
+        sysNotif.close();
+      };
+    } catch (e) {}
+  }
+}
+
+function showNotification(name, message, chatIdParam = null, silent = false, forceSystemBar = false) {
   if (!silent) { try { playSound('received'); } catch (e) {} }
   const container = document.getElementById('toast-container');
   const toast = document.createElement('div');
@@ -2902,36 +3057,15 @@ function showNotification(name, message, chatIdParam = null, silent = false) {
   setTimeout(() => toast.classList.add('show'), 10);
   setTimeout(() => { if (container && container.contains(toast)) toast.onclick(); }, 3500);
 
-  if (!silent && "Notification" in window && Notification.permission === "granted" && document.hidden) {
-    if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.ready.then(reg => {
-        reg.showNotification(name, {
-          body: message,
-          icon: './icon-192.png',
-          badge: './icon-192.png',
-          data: { chatId: chatIdParam }
-        });
-      }).catch(() => {});
-    } else {
-      const sysNotif = new Notification(name, { body: message, icon: './icon-192.png' });
-      sysNotif.onclick = () => {
-        window.focus();
-        if (chatIdParam && chatsData[chatIdParam]) {
-          sairModoSelecao();
-          abrirConversa(chatIdParam);
-          if (window.innerWidth <= 768) {
-            document.getElementById('sidebar-wrapper').classList.add('hide-mobile');
-          }
-        }
-        sysNotif.close();
-      };
-    }
+  if (!silent && (document.hidden || forceSystemBar || (chatIdParam && chatIdParam !== activeChatId))) {
+    enviarNotificacaoSistema(name, message, chatIdParam);
   }
 }
 
 const btnSimular = document.getElementById('btn-simular-externa');
 if (btnSimular) {
   btnSimular.addEventListener('click', () => {
+    solicitarPermissaoNotificacao(false);
     const targetId = chatsData["chat_joao"] ? "chat_joao" : Object.keys(chatsData)[0];
     chatsData[targetId].isTyping = true;
     atualizarSidebar();
@@ -2955,13 +3089,13 @@ if (btnSimular) {
         deleted: false,
         audioDuration: 0
       });
-      if (activeChatId !== targetId) {
+      if (activeChatId !== targetId || document.hidden) {
         chatsData[targetId].unread = (chatsData[targetId].unread || 0) + 1;
       }
       salvarDados();
       if (activeChatId === targetId) abrirConversa(activeChatId);
       else atualizarSidebar();
-      showNotification(chatsData[targetId].name, textoSimulado, targetId);
+      showNotification(chatsData[targetId].name, textoSimulado, targetId, false, true);
     }, 1800);
   });
 }
@@ -3204,12 +3338,31 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').catch(err => console.warn('SW registro:', err));
   });
   navigator.serviceWorker.addEventListener('message', (event) => {
-    if (event.data && event.data.type === 'OPEN_CHAT' && event.data.chatId) {
+    if (!event.data) return;
+    if (event.data.type === 'OPEN_CHAT' && event.data.chatId) {
       sairModoSelecao();
       abrirConversa(event.data.chatId);
       if (window.innerWidth <= 768) {
         document.getElementById('sidebar-wrapper').classList.add('hide-mobile');
       }
+    } else if (event.data.type === 'MARK_CHAT_READ' && event.data.chatId && chatsData[event.data.chatId]) {
+      chatsData[event.data.chatId].unread = 0;
+      salvarDados();
+      atualizarSidebar();
+    } else if (event.data.type === 'NOTIFICATION_REPLY' && event.data.chatId && event.data.text && chatsData[event.data.chatId]) {
+      const targetId = event.data.chatId;
+      chatsData[targetId].unread = 0;
+      chatsData[targetId].messages.push({
+        id: Date.now(),
+        text: event.data.text,
+        time: formatarHora(),
+        type: 'sent',
+        status: 'read',
+        deleted: false
+      });
+      salvarDados();
+      if (activeChatId === targetId) abrirConversa(targetId);
+      else atualizarSidebar();
     }
   });
 }
@@ -3258,5 +3411,15 @@ function fecharModalInstalar() {
 atualizarBotaoAcaoPrincipal();
 carregarDados();
 atualizarMeuPerfilUI();
+
+const urlParams = new URLSearchParams(window.location.search);
+const chatParam = urlParams.get('chat');
+if (chatParam && chatsData[chatParam]) {
+  activeChatId = chatParam;
+  if (window.innerWidth <= 768) {
+    document.getElementById('sidebar-wrapper').classList.add('hide-mobile');
+  }
+}
+
 abrirConversa(activeChatId);
 configurarGestosGlobaisMobile();
